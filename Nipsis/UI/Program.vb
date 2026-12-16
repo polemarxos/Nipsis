@@ -1,0 +1,37 @@
+Imports System.Threading
+Imports System.Windows.Forms
+
+Public Module Program
+
+    <STAThread>
+    Public Sub Main(args As String())
+        ' one copy at a time (the installer also uses this name to ask you to close Nipsis first)
+        Dim created As Boolean
+        Using m As New Mutex(True, "Nipsis_SingleInstance", created)
+            If Not created Then Return
+            AddHandler Application.ThreadException, Sub(s, e) Fatal(e.Exception)
+            AddHandler AppDomain.CurrentDomain.UnhandledException, Sub(s, e) Fatal(TryCast(e.ExceptionObject, Exception))
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
+
+            Dim settings = AppSettings.Current
+            Lang.Init(settings.Language)
+            UiTheme.Init(settings.Theme)
+            Updater.SecureFolder = AddressOf AdminFolder.Ensure
+
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2)
+            Application.EnableVisualStyles()
+            Application.SetCompatibleTextRenderingDefault(False)
+            Dim form As New MainForm()
+            UiTheme.Apply(form)
+            Application.Run(form)
+        End Using
+    End Sub
+
+    Private Sub Fatal(ex As Exception)
+        Log.Write("Unexpected error", ex)
+        Try
+            MessageBox.Show(Lang.Tr("Something went wrong: {0}", If(ex?.Message, "?")), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Catch
+        End Try
+    End Sub
+End Module

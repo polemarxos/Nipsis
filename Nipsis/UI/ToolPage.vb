@@ -1,0 +1,246 @@
+Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.Drawing
+Imports System.IO
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+''' <summary>
+''' Base of every tool page: a title, a short description, a toolbar, the content and a status line with progress.
+''' Long jobs go through RunAsync, which runs them off the UI thread, shows progress and can be cancelled.
+''' </summary>
+Public Class ToolPage
+    Inherits UserControl
+
+    Public ReadOnly Property Title As String
+    Public ReadOnly Property Glyph As String
+    Protected ReadOnly Toolbar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .WrapContents = True,
+                                                           .Padding = New Padding(0, 4, 0, 10), .BackColor = Color.Transparent}
+    Protected ReadOnly Body As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+    Private ReadOnly _status As Label
+    Private ReadOnly _progress As New ProgressBar With {.Width = 180, .Height = 8, .Visible = False, .Style = ProgressBarStyle.Continuous}
+    Private ReadOnly _cancel As FlatButton
+    Private _cts As CancellationTokenSource
+    Private ReadOnly _busyControls As New List(Of Control)
+
+    Public ReadOnly Property IsBusy As Boolean
+        Get
+            Return _cts IsNot Nothing
+        End Get
+    End Property
+
+    Public Sub New(title As String, description As String, glyph As String)
+        Me.Title = title
+        Me.Glyph = glyph
+        Dock = DockStyle.Fill
+        Padding = New Padding(28, 22, 28, 14)
+        Font = UiTheme.BodyFont
+
+        Dim header As New Panel With {.Dock = DockStyle.Top, .Height = 74, .BackColor = Color.Transparent}
+        Dim t = UiTheme.MakeLabel(title, False, UiTheme.TitleFont)
+        t.Location = New Point(0, 0)
+        Dim d = UiTheme.MakeLabel(description, True)
+        d.AutoSize = False
+        d.Location = New Point(2, 40)
+        d.Height = 32
+        d.Width = 900
+        d.Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right
+        header.Controls.Add(t)
+        header.Controls.Add(d)
+        AddHandler header.Resize, Sub() d.Width = Math.Max(200, header.Width - 4)
+
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 40, .BackColor = Color.Transparent}
+        _status = UiTheme.MakeLabel("", True)
+        _status.AutoSize = False
+        _status.AutoEllipsis = True
+        _status.Dock = DockStyle.Fill
+        _status.TextAlign = ContentAlignment.MiddleLeft
+        _cancel = New FlatButton(Lang.Tr("Stop"), ButtonKind.Neutral) With {.Visible = False, .Dock = DockStyle.Right, .Height = 30}
+        AddHandler _cancel.Click, Sub() _cts?.Cancel()
+        Dim progHost As New Panel With {.Dock = DockStyle.Right, .Width = 200, .BackColor = Color.Transparent}
+        _progress.Location = New Point(10, 16)
+        progHost.Controls.Add(_progress)
+        footer.Controls.Add(_status)
+        footer.Controls.Add(progHost)
+        footer.Controls.Add(_cancel)
+
+        Controls.Add(Body)
+        Controls.Add(footer)
+        Controls.Add(Toolbar)
+        Controls.Add(header)
+    End Sub
+
+    ''' <summary>Adds a toolbar button. disableWhileBusy: greyed out while a job runs.</summary>
+    Protected Function AddButton(text As String, kind As ButtonKind, glyph As String, onClick As Action, Optional disableWhileBusy As Boolean = True) As FlatButton
+        Dim b As New FlatButton(text, kind, glyph) With {.Margin = New Padding(0, 0, 8, 0)}
+        AddHandler b.Click, Sub()
+                                If b.Enabled Then onClick()
+                            End Sub
+        Toolbar.Controls.Add(b)
+        If disableWhileBusy Then _busyControls.Add(b)
+        Return b
+    End Function
+
+    ''' <summary>Other controls to grey out while a job runs.</summary>
+    Protected Sub DisableWhileBusy(ParamArray cs As Control())
+        _busyControls.AddRange(cs)
+    End Sub
+
+    Protected Sub SetStatus(text As String, Optional color As Color = Nothing)
+        If InvokeRequired Then
+            BeginInvoke(Sub() SetStatus(text, color))
+            Return
+        End If
+        _status.Text = text
+        _status.ForeColor = If(color = Nothing, UiTheme.SubText, color)
+    End Sub
+
+    ''' <summary>-1 = moving bar (unknown length), 0-100 = percent.</summary>
+    Protected Sub SetProgress(percent As Integer)
+        If InvokeRequired Then
+            BeginInvoke(Sub() SetProgress(percent))
+            Return
+        End If
+        If percent < 0 Then
+            _progress.Style = ProgressBarStyle.Marquee
+        Else
+            _progress.Style = ProgressBarStyle.Continuous
+            _progress.Value = Math.Clamp(percent, 0, 100)
+        End If
+    End Sub
+
+    ''' <summary>Runs a job on a worker thread with progress, Stop button and error handling. Returns False on error/cancel.</summary>
+    Protected Async Function RunAsync(work As Action(Of CancellationToken), Optional startText As String = "") As Task(Of Boolean)
+        If _cts IsNot Nothing Then Return False
+        _cts = New CancellationTokenSource()
+        For Each c In _busyControls
+            c.Enabled = False
+        Next
+        _progress.Style = ProgressBarStyle.Marquee
+        _progress.Visible = True
+        _cancel.Visible = True
+        If startText <> "" Then SetStatus(startText)
+        Dim ok As Boolean = False
+        Try
+            Dim token = _cts.Token
+            Await Task.Run(Sub() work(token), token)
+            ok = True
+        Catch ex As OperationCanceledException
+            SetStatus(Lang.Tr("Stopped."))
+        Catch ex As Exception
+            Log.Write("Error in " & Title, ex)
+            SetStatus(ex.Message, UiTheme.Danger)
+            MessageBox.Show(FindForm(), ex.Message, "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Finally
+            _cts.Dispose()
+            _cts = Nothing
+            _progress.Visible = False
+            _cancel.Visible = False
+            For Each c In _busyControls
+                c.Enabled = True
+            Next
+        End Try
+        Return ok
+    End Function
+
+    ''' <summary>Called when the page is shown (e.g. to load its list the first time).</summary>
+    Public Overridable Sub OnShown()
+    End Sub
+
+    ' ---------- helpers for the pages ----------
+
+    Protected Shared Function MakeList(ParamArray columns As String()) As ListView
+        Dim lv As New DoubleBufferedListView With {.View = View.Details, .FullRowSelect = True, .Dock = DockStyle.Fill,
+                                                   .HideSelection = False, .Font = UiTheme.BodyFont}
+        For Each c In columns
+            Dim parts = c.Split("|"c)
+            Dim w As Integer = If(parts.Length > 1, CInt(parts(1)), 160)
+            Dim h = lv.Columns.Add(Lang.Tr(parts(0)), w)
+            If parts.Length > 2 AndAlso parts(2) = "r" Then h.TextAlign = HorizontalAlignment.Right
+        Next
+        Return lv
+    End Function
+
+    ''' <summary>A thin bordered box around a control (lists look flat without one).</summary>
+    Protected Shared Function Framed(c As Control) As Panel
+        Dim p As New BorderPanel With {.Dock = DockStyle.Fill, .Padding = New Padding(1)}
+        c.Dock = DockStyle.Fill
+        p.Controls.Add(c)
+        Return p
+    End Function
+
+    Protected Sub OpenInExplorer(path As String)
+        Try
+            If File.Exists(path) Then
+                Process.Start(New ProcessStartInfo(IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,""" & path & """") With {.UseShellExecute = False})
+            ElseIf Directory.Exists(path) Then
+                Process.Start(New ProcessStartInfo(IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), """" & path & """") With {.UseShellExecute = False})
+            ElseIf Directory.Exists(IO.Path.GetDirectoryName(path)) Then
+                OpenInExplorer(IO.Path.GetDirectoryName(path))
+            End If
+        Catch ex As Exception
+            SetStatus(ex.Message, UiTheme.Danger)
+        End Try
+    End Sub
+
+    Protected Function Confirm(text As String, Optional danger As Boolean = False) As Boolean
+        Return MessageBox.Show(FindForm(), text, "Nipsis", MessageBoxButtons.YesNo,
+                               If(danger, MessageBoxIcon.Warning, MessageBoxIcon.Question), MessageBoxDefaultButton.Button2) = DialogResult.Yes
+    End Function
+
+    ''' <summary>Sends a file or folder to the Recycle Bin (so a mistake can be undone).</summary>
+    Protected Shared Sub Recycle(path As String)
+        If Directory.Exists(path) Then
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)
+        Else
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)
+        End If
+    End Sub
+End Class
+
+''' <summary>A ListView that does not flicker and draws its column headers in the theme's colours.</summary>
+Public Class DoubleBufferedListView
+    Inherits ListView
+    Public Sub New()
+        DoubleBuffered = True
+        OwnerDraw = True
+    End Sub
+    Protected Overrides Sub OnDrawColumnHeader(e As DrawListViewColumnHeaderEventArgs)
+        Using b As New SolidBrush(UiTheme.Back), p As New Pen(UiTheme.Border)
+            e.Graphics.FillRectangle(b, e.Bounds)
+            e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1)
+            e.Graphics.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5)
+        End Using
+        Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine
+        flags = flags Or If(e.Header.TextAlign = HorizontalAlignment.Right, TextFormatFlags.Right, TextFormatFlags.Left)
+        Dim r As New Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height)
+        TextRenderer.DrawText(e.Graphics, e.Header.Text, UiTheme.SmallFont, r, UiTheme.SubText, flags)
+    End Sub
+    Protected Overrides Sub OnDrawItem(e As DrawListViewItemEventArgs)
+        e.DrawDefault = True
+    End Sub
+    Protected Overrides Sub OnDrawSubItem(e As DrawListViewSubItemEventArgs)
+        e.DrawDefault = True
+    End Sub
+End Class
+
+''' <summary>A panel with a 1-pixel border in the theme's border colour.</summary>
+Public Class BorderPanel
+    Inherits Panel
+    Public Sub New()
+        DoubleBuffered = True
+        ResizeRedraw = True
+    End Sub
+    Protected Overrides Sub OnPaint(e As PaintEventArgs)
+        MyBase.OnPaint(e)
+        Using p As New Pen(UiTheme.Border)
+            e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1)
+        End Using
+    End Sub
+    Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
+        e.Graphics.Clear(UiTheme.Surface)
+    End Sub
+End Class
