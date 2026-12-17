@@ -1,3 +1,4 @@
+Imports System.Linq
 Imports System.Threading
 Imports System.Windows.Forms
 
@@ -28,9 +29,16 @@ Public Module Program
     End Sub
 
     Private Sub Fatal(ex As Exception)
-        Log.Write("Unexpected error", ex)
+        Log.Write("Unexpected error", ex, True)
         Try
-            MessageBox.Show(Lang.Tr("Something went wrong: {0}", If(ex?.Message, "?")), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Dim where As String = ""
+            If ex IsNot Nothing AndAlso ex.StackTrace IsNot Nothing Then
+                where = ex.StackTrace.Split({vbCr, vbLf}, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
+            End If
+            Dim text As String = Lang.Tr("Something went wrong: {0}", If(ex?.Message, "?"))
+            If Not String.IsNullOrWhiteSpace(where) Then text &= Environment.NewLine & Environment.NewLine & where.Trim()
+            text &= Environment.NewLine & Environment.NewLine & Lang.Tr("Details were saved in {0}", IO.Path.Combine(AppSettings.DataFolder(), "app.log"))
+            MessageBox.Show(text, "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Catch
         End Try
     End Sub

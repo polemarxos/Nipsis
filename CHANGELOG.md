@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed: Nipsis 1.0.1 and 1.1.0 closed at start with "Object reference not set to an instance of an object". The lists tried to resize their last column before they had any columns.
+- Unexpected errors now show where they happened and save the full details in %AppData%\Nipsis\app.log.
+
 ## 1.1.0
 
 - Disk Cleaner: new items for memory dumps (*.dmp: blue screens, MEMORY.DMP, live kernel reports, program crash dumps), NVIDIA app update downloads (ota-artifacts), NuGet packages, the pip and uv caches, and program caches in .cache.

@@ -225,7 +225,8 @@ Public Class DoubleBufferedListView
     ''' </summary>
     Private _filling As Boolean
     Private Sub FillLastColumn()
-        If _filling OrElse Columns.Count = 0 OrElse Not IsHandleCreated Then Return
+        ' ListView resizes itself inside its own constructor, before its column list exists: check the handle first
+        If _filling OrElse Not IsHandleCreated OrElse Columns Is Nothing OrElse Columns.Count = 0 Then Return
         _filling = True
         Try
             Dim others As Integer = 0
