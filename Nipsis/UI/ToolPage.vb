@@ -338,11 +338,54 @@ Public Class DoubleBufferedListView
         End Function
     End Class
 
+    ''' <summary>Rows are drawn here (Details view) so selected rows stay readable in both themes.</summary>
     Protected Overrides Sub OnDrawItem(e As DrawListViewItemEventArgs)
-        e.DrawDefault = True
+        e.DrawDefault = View <> View.Details
     End Sub
+
     Protected Overrides Sub OnDrawSubItem(e As DrawListViewSubItemEventArgs)
-        e.DrawDefault = True
+        If View <> View.Details OrElse e.Item Is Nothing Then
+            e.DrawDefault = True
+            Return
+        End If
+        Dim g = e.Graphics
+        Dim r As Rectangle = e.Bounds
+        Dim selected As Boolean = e.Item.Selected
+        Using b As New SolidBrush(If(selected, UiTheme.AccentSoft, UiTheme.Surface))
+            g.FillRectangle(b, r)
+        End Using
+        Dim fore As Color = If(e.Item.UseItemStyleForSubItems OrElse e.SubItem Is Nothing, e.Item.ForeColor, e.SubItem.ForeColor)
+        If fore.IsEmpty OrElse fore = SystemColors.WindowText Then fore = UiTheme.Text
+        Dim x As Integer = r.X + 6
+        If e.ColumnIndex = 0 AndAlso CheckBoxes Then
+            DrawCheck(g, New Rectangle(r.X + 4, r.Y + (r.Height - 14) \ 2, 14, 14), e.Item.Checked)
+            x = r.X + 24
+        End If
+        Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix
+        If e.Header IsNot Nothing AndAlso e.Header.TextAlign = HorizontalAlignment.Right Then flags = flags Or TextFormatFlags.Right
+        Dim text As String = If(e.ColumnIndex = 0, e.Item.Text, If(e.SubItem?.Text, ""))
+        TextRenderer.DrawText(g, text, Font, New Rectangle(x, r.Y, Math.Max(0, r.Right - x - 6), r.Height), fore, flags)
+    End Sub
+
+    ''' <summary>A tick box in the theme's colours (the native one stays where Windows expects the click).</summary>
+    Private Shared Sub DrawCheck(g As Graphics, box As Rectangle, checkedState As Boolean)
+        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        Using path = UiTheme.RoundedRect(New RectangleF(box.X + 0.5F, box.Y + 0.5F, box.Width - 1, box.Height - 1), 3)
+            If checkedState Then
+                Using b As New SolidBrush(UiTheme.Accent)
+                    g.FillPath(b, path)
+                End Using
+                Using p As New Pen(UiTheme.AccentText, 1.8F)
+                    g.DrawLines(p, {New PointF(box.X + 3.2F, box.Y + 7.2F), New PointF(box.X + 6F, box.Y + 10F), New PointF(box.X + 11F, box.Y + 4.2F)})
+                End Using
+            Else
+                Using b As New SolidBrush(UiTheme.Surface), p As New Pen(UiTheme.SubText, 1.2F)
+                    g.FillPath(b, path)
+                    g.DrawPath(p, path)
+                End Using
+            End If
+        End Using
+        g.SmoothingMode = Drawing2D.SmoothingMode.Default
     End Sub
 End Class
 

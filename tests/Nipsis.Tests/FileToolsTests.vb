@@ -46,6 +46,54 @@ Public Class FileToolsTests
     End Sub
 
     <Fact>
+    Public Sub DuplicatesSkipFoldersAndTypes()
+        Using d As New TestDir()
+            d.File("a/x.jpg", "same") : d.File("b/y.jpg", "same") : d.File("skip/z.jpg", "same")
+            d.File("a/x.txt", "text") : d.File("b/y.txt", "text")
+            Dim o As New DuplicateOptions With {.MinBytes = 0, .ExcludeFolders = New List(Of String) From {Path.Combine(d.Path, "skip")}}
+            o.Extensions.Add("jpg")
+            Dim g = Assert.Single(DuplicateCore.Find({d.Path}, o))
+            Assert.Equal(2, g.Files.Count)
+            Assert.DoesNotContain(g.Files, Function(f) f.FullPath.Contains("skip"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub DuplicatesByNameOnly()
+        Using d As New TestDir()
+            d.File("a/Report.pdf", "one")
+            d.File("b/report.PDF", "two two")
+            d.File("c/other.pdf", "one")
+            Dim g = Assert.Single(DuplicateCore.Find({d.Path}, New DuplicateOptions With {.SameName = True, .SameContent = False, .MinBytes = 0}))
+            Assert.Equal(2, g.Files.Count)
+            Assert.Equal(3, g.Wasted)                       ' all but the largest
+            ' name + content: different content, so no group
+            Assert.Empty(DuplicateCore.Find({d.Path}, New DuplicateOptions With {.SameName = True, .SameContent = True, .MinBytes = 0}))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub DuplicatesBySizeAndTime()
+        Using d As New TestDir()
+            Dim a = d.File("a.bin", "1234") : Dim b = d.File("b.bin", "abcd") : Dim c = d.File("c.bin", "wxyz")
+            Dim t As New DateTime(2024, 5, 1, 10, 0, 0)
+            File.SetLastWriteTime(a, t) : File.SetLastWriteTime(b, t.AddSeconds(1)) : File.SetLastWriteTime(c, t.AddHours(1))
+            Dim g = Assert.Single(DuplicateCore.Find({d.Path}, New DuplicateOptions With {.SameSize = True, .SameTime = True, .SameContent = False, .MinBytes = 0}))
+            Assert.Equal(2, g.Files.Count)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ExtensionsAreParsed()
+        Assert.Equal({"cbz", "mobi", "jpg"}, DuplicateCore.ParseExtensions("*.cbz; .MOBI, jpg *.* *"))
+        Dim s As New AppSettings With {.DuplicateOnlyTypes = True, .DuplicateTypeGroups = New List(Of String) From {"Music"}, .DuplicateOtherTypes = "*.cbz"}
+        Dim o = s.DuplicateOptions()
+        Assert.Contains("mp3", o.Extensions)
+        Assert.Contains("cbz", o.Extensions)
+        Assert.DoesNotContain("jpg", o.Extensions)
+    End Sub
+
+    <Fact>
     Public Sub ToolsFolderIsNextToTheApp()
         Assert.Equal(Path.Combine(AppContext.BaseDirectory, "tools"), AppTools.ToolsFolder())
     End Sub

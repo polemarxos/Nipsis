@@ -152,7 +152,9 @@ Public Module UiTheme
                 lv.BackColor = Surface
                 lv.ForeColor = Text
                 lv.BorderStyle = BorderStyle.None
-                DarkScroll(lv)
+                ' the "items view" theme is the one Explorer uses for its file lists: in dark mode it draws the group
+                ' titles ("Programs", "Browsers"...) in a light colour instead of dark blue
+                DarkScroll(lv, "DarkMode_ItemsView")
             Case TypeOf c Is TreeView
                 Dim tv = DirectCast(c, TreeView)
                 tv.BackColor = Surface
@@ -202,9 +204,9 @@ Public Module UiTheme
         Next
     End Sub
 
-    Private Sub DarkScroll(c As Control)
-        AddHandler c.HandleCreated, Sub(s, e) SetWindowTheme(c.Handle, If(IsDark, "DarkMode_Explorer", "Explorer"), Nothing)
-        If c.IsHandleCreated Then SetWindowTheme(c.Handle, If(IsDark, "DarkMode_Explorer", "Explorer"), Nothing)
+    Private Sub DarkScroll(c As Control, Optional darkTheme As String = "DarkMode_Explorer")
+        AddHandler c.HandleCreated, Sub(s, e) SetWindowTheme(c.Handle, If(IsDark, darkTheme, "Explorer"), Nothing)
+        If c.IsHandleCreated Then SetWindowTheme(c.Handle, If(IsDark, darkTheme, "Explorer"), Nothing)
     End Sub
 
     ''' <summary>A label with a fixed role colour (Apply leaves it alone).</summary>

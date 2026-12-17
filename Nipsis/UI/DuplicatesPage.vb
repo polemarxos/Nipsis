@@ -10,37 +10,27 @@ Public Class DuplicatesPage
 
     Private ReadOnly _folders As New ListBox With {.Dock = DockStyle.Fill, .IntegralHeight = False, .BorderStyle = BorderStyle.None}
     Private ReadOnly _list As ListView
-    Private ReadOnly _minSize As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 110, .Margin = New Padding(4, 4, 12, 0)}
     Private ReadOnly _delete As FlatButton
     Private ReadOnly _scan As FlatButton
-    Private ReadOnly MinSizes As Integer() = {0, 1, 100, 1024, 10 * 1024, 100 * 1024}
+    Private _byContent As Boolean = True
 
     Public Sub New()
         MyBase.New(Lang.Tr("Duplicate Files Finder"), Lang.Tr("Finds files with exactly the same content (checked byte by byte with SHA-256, not by name). The oldest copy in each group stays unticked; ticked copies go to the Recycle Bin."), ChrW(&HE8C8))
         AddButton(Lang.Tr("Add folder"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddFolder)
+        Dim drive As FlatButton = Nothing
+        drive = AddButton(Lang.Tr("Add drive"), ButtonKind.Neutral, ChrW(&HEDA2), Sub() ShowDrives(drive))
         AddButton(Lang.Tr("Remove folder"), ButtonKind.Neutral, ChrW(&HE711), Sub()
                                                                               If _folders.SelectedIndex >= 0 Then _folders.Items.RemoveAt(_folders.SelectedIndex)
                                                                               _scan.Enabled = _folders.Items.Count > 0
+                                                                              SaveFolders()
                                                                           End Sub)
-        Dim lbl = UiTheme.MakeLabel(Lang.Tr("Smallest file:"))
-        lbl.Margin = New Padding(10, 9, 0, 0)
-        Toolbar.Controls.Add(lbl)
-        Toolbar.Controls.Add(_minSize)
-        For Each kb In MinSizes
-            _minSize.Items.Add(If(kb = 0, Lang.Tr("Any size"), Fmt.Bytes(kb * 1024L)))
-        Next
-        Dim cur As Integer = Array.IndexOf(MinSizes, AppSettings.Current.DuplicateMinKB)
-        _minSize.SelectedIndex = If(cur >= 0, cur, 1)
-        AddHandler _minSize.SelectedIndexChanged, Sub()
-                                                      AppSettings.Current.DuplicateMinKB = MinSizes(_minSize.SelectedIndex)
-                                                      AppSettings.Current.Save()
-                                                  End Sub
+        AddButton(Lang.Tr("Options"), ButtonKind.Neutral, ChrW(&HE713), AddressOf ShowOptions)
         _scan = AddButton(Lang.Tr("Find duplicates"), ButtonKind.Primary, ChrW(&HE721), AddressOf Scan)
         _delete = AddButton(Lang.Tr("Remove ticked"), ButtonKind.Danger, ChrW(&HE74D), AddressOf RemoveTicked)
         _delete.Enabled = False
         ' "Select all" ticks every copy except the oldest of each group, so one copy always stays
         AddSelectButtons(Function() _list, AddressOf TickAllButOldest)
-        DisableWhileBusy(_minSize, _folders)
+        DisableWhileBusy(_folders)
 
         _list = MakeList("File|280", "Size|100|r", "Modified|140", "Folder|440")
         _list.CheckBoxes = True
@@ -58,11 +48,23 @@ Public Class DuplicatesPage
                                           AddFolderPath(p)
                                       Next
                                   End Sub)
-        AddFolderPath(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures))
-        AddFolderPath(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments))
-        AddFolderPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"))
-        SetStatus(Lang.Tr("Choose the folders to search (or drag them onto the folder list) and press Find duplicates."))
+        _loading = True
+        Dim saved = AppSettings.Current.DuplicateFolders
+        If saved Is Nothing Then
+            AddFolderPath(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures))
+            AddFolderPath(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments))
+            AddFolderPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"))
+        Else
+            For Each p In saved
+                AddFolderPath(p)
+            Next
+        End If
+        _loading = False
+        _scan.Enabled = _folders.Items.Count > 0
+        SetStatus(Lang.Tr("Choose the folders to search (or drag them onto the folder list) and press Find duplicates.") & "  " & OptionsSummary())
     End Sub
+
+    Private _loading As Boolean
 
     Private Sub AddFolderPath(p As String)
         If String.IsNullOrEmpty(p) OrElse Not Directory.Exists(p) Then Return
@@ -71,7 +73,97 @@ Public Class DuplicatesPage
         Next
         _folders.Items.Add(p)
         _scan.Enabled = True
+        SaveFolders()
     End Sub
+
+    ''' <summary>The folder list is kept for next time.</summary>
+    Private Sub SaveFolders()
+        If _loading Then Return
+        AppSettings.Current.DuplicateFolders = _folders.Items.Cast(Of String)().ToList()
+        AppSettings.Current.Save()
+    End Sub
+
+    ''' <summary>A menu of the drives (fixed and removable) to add a whole drive.</summary>
+    Private Sub ShowDrives(anchor As Control)
+        Dim m As New ContextMenuStrip With {.Font = UiTheme.BodyFont}
+        If UiTheme.IsDark Then
+            m.Renderer = New ToolStripProfessionalRenderer(New DarkMenuColors())
+            m.ForeColor = UiTheme.Text
+        End If
+        For Each d In DriveInfo.GetDrives()
+            Try
+                If Not d.IsReady OrElse (d.DriveType <> DriveType.Fixed AndAlso d.DriveType <> DriveType.Removable) Then Continue For
+                Dim label As String = If(d.VolumeLabel <> "", d.VolumeLabel, Lang.Tr("Local disk"))
+                Dim root As String = d.RootDirectory.FullName
+                m.Items.Add(String.Format("{0}  {1}   ({2} / {3})", root.TrimEnd("\"c), label, Fmt.Bytes(d.TotalSize - d.AvailableFreeSpace), Fmt.Bytes(d.TotalSize)),
+                            Nothing, Sub() AddFolderPath(root))
+            Catch
+            End Try
+        Next
+        If m.Items.Count = 0 Then Return
+        AddHandler m.Closed, Sub() BeginInvoke(Sub() m.Dispose())
+        m.Show(anchor, New Point(0, anchor.Height))
+    End Sub
+
+    Private Class DarkMenuColors
+        Inherits ProfessionalColorTable
+        Public Overrides ReadOnly Property ToolStripDropDownBackground As Color
+            Get
+                Return UiTheme.Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientBegin As Color
+            Get
+                Return UiTheme.Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientMiddle As Color
+            Get
+                Return UiTheme.Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientEnd As Color
+            Get
+                Return UiTheme.Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemSelected As Color
+            Get
+                Return UiTheme.AccentSoft
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemBorder As Color
+            Get
+                Return UiTheme.Accent
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuBorder As Color
+            Get
+                Return UiTheme.Border
+            End Get
+        End Property
+    End Class
+
+    Private Sub ShowOptions()
+        Using d As New DuplicateOptionsDialog()
+            If d.ShowDialog(FindForm()) = DialogResult.OK Then SetStatus(OptionsSummary(), UiTheme.Accent)
+        End Using
+    End Sub
+
+    ''' <summary>"Compares: content · files from 1 KB · all files · 2 folders skipped"</summary>
+    Private Shared Function OptionsSummary() As String
+        Dim s = AppSettings.Current
+        Dim what As New List(Of String)
+        If s.DuplicateSameContent Then what.Add(Lang.Tr("content"))
+        If s.DuplicateSameName Then what.Add(Lang.Tr("name"))
+        If s.DuplicateSameSize AndAlso Not s.DuplicateSameContent Then what.Add(Lang.Tr("size"))
+        If s.DuplicateSameTime Then what.Add(Lang.Tr("time"))
+        Dim parts As New List(Of String) From {Lang.Tr("Compares: {0}", String.Join(" + ", what))}
+        If s.DuplicateMinKB > 0 Then parts.Add(Lang.Tr("files from {0}", Fmt.Bytes(s.DuplicateMinKB * 1024L)))
+        parts.Add(If(s.DuplicateOnlyTypes, Lang.Tr("chosen file types"), Lang.Tr("all files")))
+        If s.DuplicateExclude.Count > 0 Then parts.Add(Lang.Tr("{0} folder(s) skipped", s.DuplicateExclude.Count))
+        Return String.Join("  ·  ", parts)
+    End Function
 
     Private Sub AddFolder()
         Using d As New FolderBrowserDialog With {.Description = Lang.Tr("Folder to search"), .UseDescriptionForTitle = True}
@@ -118,10 +210,10 @@ Public Class DuplicatesPage
     Private Async Sub Scan()
         Dim folders = _folders.Items.Cast(Of String)().ToList()
         If folders.Count = 0 Then Return
-        Dim minBytes As Long = MinSizes(Math.Max(0, _minSize.SelectedIndex)) * 1024L
+        Dim opts As DuplicateOptions = AppSettings.Current.DuplicateOptions()
         Dim groups As List(Of DuplicateGroup) = Nothing
         Dim ok = Await RunAsync(Sub(ct)
-                                    groups = DuplicateCore.Find(folders, minBytes, Sub(p, pc)
+                                    groups = DuplicateCore.Find(folders, opts, Sub(p, pc)
                                                                                       If pc > 0 Then
                                                                                           SetProgress(pc)
                                                                                           SetStatus(Lang.Tr("Comparing... {0} %", pc))
@@ -131,6 +223,7 @@ Public Class DuplicatesPage
                                                                                   End Sub, ct)
                                 End Sub, Lang.Tr("Listing files..."))
         If Not ok Then Return
+        _byContent = opts.SameContent
         _filling = True
         _list.BeginUpdate()
         _list.Items.Clear()
@@ -138,7 +231,8 @@ Public Class DuplicatesPage
         Dim n As Integer = 0
         For Each g In groups.Take(2000)
             n += 1
-            Dim lg As New ListViewGroup(Lang.Tr("Group {0}: {1} copies of {2}", n, g.Files.Count, Fmt.Bytes(g.Size)))
+            Dim lg As New ListViewGroup(If(_byContent, Lang.Tr("Group {0}: {1} copies of {2}", n, g.Files.Count, Fmt.Bytes(g.Size)),
+                                           Lang.Tr("Group {0}: {1} files", n, g.Files.Count)))
             _list.Groups.Add(lg)
             Dim first As Boolean = True
             For Each f In g.Files
@@ -172,7 +266,9 @@ Public Class DuplicatesPage
             End If
         Next
         Dim total As Long = items.Sum(Function(i) DirectCast(i.Tag, FileEntry).Size)
-        If Not Confirm(Lang.Tr("Move {0} copies ({1}) to the Recycle Bin?", items.Count, Fmt.Bytes(total))) Then Return
+        Dim question As String = Lang.Tr("Move {0} copies ({1}) to the Recycle Bin?", items.Count, Fmt.Bytes(total))
+        If Not _byContent Then question &= vbCrLf & vbCrLf & Lang.Tr("The content of these files was not compared, so they may not be copies.")
+        If Not Confirm(question, Not _byContent) Then Return
         Dim removed As Integer = 0
         For Each it In items
             Dim f = DirectCast(it.Tag, FileEntry)

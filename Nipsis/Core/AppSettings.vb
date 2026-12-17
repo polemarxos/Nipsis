@@ -1,8 +1,29 @@
+Imports System.Linq
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text.Json
 
 ''' <summary>Settings, saved as %AppData%\Nipsis\settings.json only when something changes.</summary>
+''' <summary>A folder or file the user added to the Disk Cleaner, with what to delete in it.</summary>
+Public Class CustomCleanEntry
+    ''' <summary>Keeps the tick (and the item) the same when the entry is edited.</summary>
+    Public Property Id As String = "custom:" & Guid.NewGuid().ToString("N")
+    Public Property Name As String = ""
+    Public Property Path As String = ""
+    Public Property IsFile As Boolean
+    ''' <summary>File name patterns to delete, separated by | (e.g. "*.tmp|*.log"); "*.*" = all.</summary>
+    Public Property Include As String = "*.*"
+    ''' <summary>File name patterns to keep, separated by |.</summary>
+    Public Property Exclude As String = ""
+    ''' <summary>0 = this folder and its subfolders, 1 = only this folder, 2 = only the subfolders.</summary>
+    Public Property Scope As Integer
+    ''' <summary>Only files not changed for this many days (0 = any age).</summary>
+    Public Property OlderThanDays As Integer
+    Public Property DeleteEmptyFolders As Boolean
+    ''' <summary>Send the files to the Recycle Bin instead of deleting them.</summary>
+    Public Property UseRecycleBin As Boolean
+End Class
+
 Public Class AppSettings
     ''' <summary>"" = follow Windows, "en", "el".</summary>
     Public Property Language As String = ""
@@ -21,10 +42,46 @@ Public Class AppSettings
     Public Property ServiceStartBackup As New Dictionary(Of String, String)
     ''' <summary>Ids of the cleaner items that are not ticked.</summary>
     Public Property CleanerUnchecked As New List(Of String)
-    ''' <summary>Folders and files the user added to the Disk Cleaner.</summary>
+    ''' <summary>Folders and files the user added to the Disk Cleaner (before 1.5.0: paths only; moved to CustomCleanEntries).</summary>
     Public Property CustomCleanPaths As New List(Of String)
+    ''' <summary>The user's own Disk Cleaner items, with their filters.</summary>
+    Public Property CustomCleanEntries As New List(Of CustomCleanEntry)
     ''' <summary>Smallest file the duplicate finder looks at, in KB.</summary>
     Public Property DuplicateMinKB As Integer = 1
+    ''' <summary>Folders the duplicate finder searches; Nothing = not chosen yet (Pictures, Documents, Downloads).</summary>
+    Public Property DuplicateFolders As List(Of String)
+    ''' <summary>Folders the duplicate finder skips.</summary>
+    Public Property DuplicateExclude As New List(Of String)
+    Public Property DuplicateSameName As Boolean
+    Public Property DuplicateSameSize As Boolean
+    Public Property DuplicateSameTime As Boolean
+    Public Property DuplicateSameContent As Boolean = True
+    ''' <summary>False = every file; True = only the chosen types.</summary>
+    Public Property DuplicateOnlyTypes As Boolean
+    ''' <summary>Names of the chosen DuplicateCore.FileTypeGroups.</summary>
+    Public Property DuplicateTypeGroups As New List(Of String) From {"Pictures", "Music", "Videos"}
+    ''' <summary>More extensions typed by the user, e.g. "*.cbz; *.mobi".</summary>
+    Public Property DuplicateOtherTypes As String = ""
+
+    ''' <summary>The duplicate finder's options as chosen in its Options window.</summary>
+    Public Function DuplicateOptions() As DuplicateOptions
+        Dim o As New DuplicateOptions With {.SameName = DuplicateSameName, .SameSize = DuplicateSameSize, .SameTime = DuplicateSameTime,
+                                            .SameContent = DuplicateSameContent, .MinBytes = DuplicateMinKB * 1024L,
+                                            .ExcludeFolders = New List(Of String)(DuplicateExclude)}
+        If DuplicateOnlyTypes Then
+            For Each g In DuplicateCore.FileTypeGroups
+                If DuplicateTypeGroups.Contains(g.Name) Then
+                    For Each e In DuplicateCore.ParseExtensions(g.Extensions)
+                        o.Extensions.Add(e)
+                    Next
+                End If
+            Next
+            For Each e In DuplicateCore.ParseExtensions(DuplicateOtherTypes)
+                o.Extensions.Add(e)
+            Next
+        End If
+        Return o
+    End Function
 
     Private Shared _current As AppSettings
     Private Shared ReadOnly Json As New JsonSerializerOptions With {.WriteIndented = True}
@@ -63,14 +120,30 @@ Public Class AppSettings
         Return New AppSettings()
     End Function
 
-    Private Sub Fix()
+    Friend Sub Fix()
         If CleanerUnchecked Is Nothing Then CleanerUnchecked = New List(Of String)
         If CustomCleanPaths Is Nothing Then CustomCleanPaths = New List(Of String)
+        If CustomCleanEntries Is Nothing Then CustomCleanEntries = New List(Of CustomCleanEntry)
+        ' items added before 1.5.0 were just paths: they become entries that clean everything in them, as before
+        If CustomCleanPaths.Count > 0 Then
+            For Each p In CustomCleanPaths
+                If Not CustomCleanEntries.Any(Function(x) x.Path.Equals(p, StringComparison.OrdinalIgnoreCase)) Then
+                    CustomCleanEntries.Add(New CustomCleanEntry With {.Id = "custom:" & p, .Path = p, .Name = IO.Path.GetFileName(p),
+                                                                      .IsFile = IO.File.Exists(p), .DeleteEmptyFolders = True})
+                End If
+            Next
+            CustomCleanPaths.Clear()
+        End If
+        CustomCleanEntries.RemoveAll(Function(x) x Is Nothing OrElse String.IsNullOrWhiteSpace(x.Path))
         If ServiceStartBackup Is Nothing Then ServiceStartBackup = New Dictionary(Of String, String)
         If WingetIgnored Is Nothing Then WingetIgnored = New List(Of String)
         If WingetSkipped Is Nothing Then WingetSkipped = New Dictionary(Of String, String)
         Theme = Math.Clamp(Theme, 0, 2)
         DuplicateMinKB = Math.Clamp(DuplicateMinKB, 0, 1024 * 1024)
+        If DuplicateExclude Is Nothing Then DuplicateExclude = New List(Of String)
+        If DuplicateTypeGroups Is Nothing Then DuplicateTypeGroups = New List(Of String)
+        If DuplicateOtherTypes Is Nothing Then DuplicateOtherTypes = ""
+        If Not (DuplicateSameName OrElse DuplicateSameSize OrElse DuplicateSameTime OrElse DuplicateSameContent) Then DuplicateSameContent = True
         If Language Is Nothing Then Language = ""
     End Sub
 

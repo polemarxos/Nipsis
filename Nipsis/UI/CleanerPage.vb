@@ -12,6 +12,7 @@ Public Class CleanerPage
     Private ReadOnly _scans As New Dictionary(Of String, CleanScanResult)
     Private ReadOnly _clean As FlatButton
     Private ReadOnly _remove As FlatButton
+    Private ReadOnly _edit As FlatButton
     Private _filling As Boolean
     Private ReadOnly GroupOrder As String() = {"Windows", "Programs", "Developer tools", "Browsers", "Your folders and files"}
 
@@ -20,17 +21,26 @@ Public Class CleanerPage
         AddButton(Lang.Tr("Analyze"), ButtonKind.Neutral, ChrW(&HE721), AddressOf Analyze)
         _clean = AddButton(Lang.Tr("Clean"), ButtonKind.Primary, ChrW(&HE74D), AddressOf Clean)
         _clean.Enabled = False
-        AddButton(Lang.Tr("Add folder"), ButtonKind.Neutral, ChrW(&HE8B7), AddressOf AddFolder)
-        AddButton(Lang.Tr("Add file"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddFile)
+        AddButton(Lang.Tr("Add"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddEntry)
+        _edit = AddButton(Lang.Tr("Edit"), ButtonKind.Neutral, ChrW(&HE70F), AddressOf EditSelected)
         _remove = AddButton(Lang.Tr("Remove from list"), ButtonKind.Neutral, ChrW(&HE711), AddressOf RemoveCustom)
         _remove.Enabled = False
+        _edit.Enabled = False
         AddSelectButtons(Function() _list)
 
         _list = MakeList("Item|300", "Size|110|r", "Details|520")
         _list.CheckBoxes = True
         _list.ShowItemToolTips = True
         AddHandler _list.ItemChecked, AddressOf OnChecked
-        AddHandler _list.SelectedIndexChanged, Sub() _remove.Enabled = SelectedCustom().Count > 0 AndAlso Not IsBusy
+        AddHandler _list.SelectedIndexChanged, Sub()
+                                                   If IsBusy Then Return
+                                                   Dim n As Integer = SelectedCustom().Count
+                                                   _remove.Enabled = n > 0
+                                                   _edit.Enabled = n = 1
+                                               End Sub
+        AddHandler _list.DoubleClick, Sub()
+                                          If SelectedCustom().Count = 1 AndAlso Not IsBusy Then EditSelected()
+                                      End Sub
         Body.Controls.Add(Framed(_list))
         FileDrop.Enable(_list, AddressOf AddPaths)
         FillList()
@@ -41,8 +51,8 @@ Public Class CleanerPage
     Private Sub FillList()
         _targets.Clear()
         _targets.AddRange(CleanerCore.DefaultTargets())
-        For Each p In AppSettings.Current.CustomCleanPaths
-            _targets.Add(CleanerCore.CustomTarget(p))
+        For Each e In AppSettings.Current.CustomCleanEntries
+            _targets.Add(CleanerCore.CustomTarget(e))
         Next
         _filling = True
         _list.BeginUpdate()
@@ -57,14 +67,15 @@ Public Class CleanerPage
         Next
         Dim s = AppSettings.Current
         For Each t In _targets
-            Dim it As New ListViewItem(Lang.Tr(t.Name), groups(t.Group)) With {.Tag = t, .ToolTipText = Lang.Tr(t.Description)}
+            Dim desc As String = If(t.IsCustom AndAlso EntryOf(t) IsNot Nothing, Summary(EntryOf(t)), Lang.Tr(t.Description))
+            Dim it As New ListViewItem(If(t.IsCustom, t.Name, Lang.Tr(t.Name)), groups(t.Group)) With {.Tag = t, .ToolTipText = desc}
             Dim r As CleanScanResult = Nothing
             If _scans.TryGetValue(t.Id, r) Then
                 it.SubItems.Add(If(r.SkipReason <> "", "-", Fmt.Bytes(r.Bytes)))
                 it.SubItems.Add(If(r.SkipReason <> "", r.SkipReason, Lang.Tr("{0} files", Fmt.Number(r.Files.Count))))
             Else
                 it.SubItems.Add("")
-                it.SubItems.Add(Lang.Tr(t.Description))
+                it.SubItems.Add(desc)
             End If
             it.Checked = If(s.CleanerUnchecked.Contains(t.Id), False, If(s.CleanerUnchecked.Contains("+" & t.Id), True, t.CheckedByDefault))
             _list.Items.Add(it)
@@ -75,37 +86,80 @@ Public Class CleanerPage
     End Sub
 
     Private Function SelectedCustom() As List(Of CleanTarget)
-        Return _list.SelectedItems.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, CleanTarget)).Where(Function(t) t.IsCustom).ToList()
+        Return _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing).Select(Function(i) DirectCast(i.Tag, CleanTarget)).Where(Function(t) t.IsCustom).ToList()
     End Function
 
-    Private Sub AddFolder()
-        Using d As New FolderBrowserDialog With {.Description = Lang.Tr("Folder to clean (everything inside it is deleted)"), .UseDescriptionForTitle = True}
-            If d.ShowDialog(FindForm()) = DialogResult.OK Then AddPaths(New List(Of String) From {d.SelectedPath})
+    Private Shared Function EntryOf(t As CleanTarget) As CustomCleanEntry
+        Return AppSettings.Current.CustomCleanEntries.FirstOrDefault(Function(x) x.Id = t.Id)
+    End Function
+
+    ''' <summary>"C:\...\ViberDownloads  ·  *.jpg|*.mp4  ·  with subfolders  ·  older than 30 days  ·  to the Recycle Bin"</summary>
+    Private Shared Function Summary(e As CustomCleanEntry) As String
+        Dim parts As New List(Of String) From {e.Path}
+        If Not e.IsFile Then
+            If CleanerCore.SplitPatterns(e.Include).Count > 0 Then parts.Add(e.Include)
+            If e.Exclude.Trim() <> "" Then parts.Add(Lang.Tr("except {0}", e.Exclude))
+            parts.Add(Lang.Tr(CustomCleanDialog.ScopeNames(Math.Clamp(e.Scope, 0, 2))))
+        End If
+        If e.OlderThanDays > 0 Then parts.Add(Lang.Tr("older than {0} days", e.OlderThanDays))
+        If e.UseRecycleBin Then parts.Add(Lang.Tr("to the Recycle Bin"))
+        Return String.Join("  ·  ", parts)
+    End Function
+
+    Private Sub AddEntry()
+        Using d As New CustomCleanDialog(Nothing)
+            If d.ShowDialog(FindForm()) = DialogResult.OK Then SaveEntry(d.Entry, Nothing)
         End Using
     End Sub
 
-    Private Sub AddFile()
-        Using d As New OpenFileDialog With {.Multiselect = True, .Title = Lang.Tr("Files to clean")}
-            If d.ShowDialog(FindForm()) = DialogResult.OK Then AddPaths(d.FileNames.ToList())
+    Private Sub EditSelected()
+        Dim t = SelectedCustom().FirstOrDefault()
+        If t Is Nothing Then Return
+        Dim e = EntryOf(t)
+        If e Is Nothing Then Return
+        Using d As New CustomCleanDialog(e)
+            If d.ShowDialog(FindForm()) = DialogResult.OK Then SaveEntry(d.Entry, e)
         End Using
     End Sub
 
-    ''' <summary>Adds folders/files the user chose (also by dragging them onto the list). System folders are refused.</summary>
-    Private Sub AddPaths(paths As List(Of String))
+    Private Sub SaveEntry(e As CustomCleanEntry, replacing As CustomCleanEntry)
         Dim s = AppSettings.Current
-        Dim added As Integer = 0
+        If replacing IsNot Nothing Then
+            Dim i As Integer = s.CustomCleanEntries.IndexOf(replacing)
+            If i >= 0 Then s.CustomCleanEntries(i) = e Else s.CustomCleanEntries.Add(e)
+        Else
+            s.CustomCleanEntries.Add(e)
+        End If
+        _scans.Remove(e.Id)
+        s.Save()
+        FillList()
+        SetStatus(Lang.Tr("Saved. Press Analyze to see the size."), UiTheme.Accent)
+    End Sub
+
+    ''' <summary>Dragged folders/files: one opens the editor, several are added with the usual settings. System folders are refused.</summary>
+    Private Sub AddPaths(paths As List(Of String))
+        Dim ok As New List(Of String)
         For Each p In paths
             If Not IO.File.Exists(p) AndAlso Not IO.Directory.Exists(p) Then Continue For
             Dim full As String = IO.Path.TrimEndingDirectorySeparator(IO.Path.GetFullPath(p))
-            If s.CustomCleanPaths.Any(Function(x) x.Equals(full, StringComparison.OrdinalIgnoreCase)) Then Continue For
             If CleanerCore.IsProtectedPath(full) Then
                 MessageBox.Show(FindForm(), Lang.Tr("{0} is a system or personal main folder, so it cannot be emptied by the cleaner.", full), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Continue For
             End If
-            s.CustomCleanPaths.Add(full)
-            added += 1
+            ok.Add(full)
         Next
-        If added = 0 Then Return
+        If ok.Count = 0 Then Return
+        If ok.Count = 1 Then
+            Dim e As New CustomCleanEntry With {.Path = ok(0), .Name = IO.Path.GetFileName(ok(0)), .IsFile = IO.File.Exists(ok(0))}
+            Using d As New CustomCleanDialog(e, True)
+                If d.ShowDialog(FindForm()) = DialogResult.OK Then SaveEntry(d.Entry, Nothing)
+            End Using
+            Return
+        End If
+        Dim s = AppSettings.Current
+        For Each full In ok
+            s.CustomCleanEntries.Add(New CustomCleanEntry With {.Path = full, .Name = IO.Path.GetFileName(full), .IsFile = IO.File.Exists(full)})
+        Next
         s.Save()
         FillList()
         SetStatus(Lang.Tr("Added. Press Analyze to see their size."), UiTheme.Accent)
@@ -116,7 +170,7 @@ Public Class CleanerPage
         If sel.Count = 0 Then Return
         Dim s = AppSettings.Current
         For Each t In sel
-            s.CustomCleanPaths.RemoveAll(Function(x) x.Equals(t.Name, StringComparison.OrdinalIgnoreCase))
+            s.CustomCleanEntries.RemoveAll(Function(x) x.Id = t.Id)
             s.CleanerUnchecked.Remove(t.Id)
             s.CleanerUnchecked.Remove("+" & t.Id)
             _scans.Remove(t.Id)
@@ -124,6 +178,7 @@ Public Class CleanerPage
         s.Save()
         FillList()
         _remove.Enabled = False
+        _edit.Enabled = False
     End Sub
 
     ''' <summary>
@@ -252,11 +307,7 @@ Public Class CleanerPage
         Log.Write("Disk Cleaner freed " & freed & " bytes (" & failed & " files in use)")
         _scans.Clear()
         _clean.Enabled = False
-        For Each it In Rows()
-            it.SubItems(1).Text = ""
-            it.SubItems(2).Text = Lang.Tr(DirectCast(it.Tag, CleanTarget).Description)
-            it.ForeColor = UiTheme.Text
-        Next
+        FillList()
         If ok Then
             Dim doneMsg As String = Lang.Tr("Done: {0} freed.", Fmt.Bytes(freed))
             If failed > 0 Then doneMsg &= " " & Lang.Tr("{0} files were in use and were left alone.", failed)

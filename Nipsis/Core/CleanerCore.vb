@@ -1,6 +1,7 @@
 Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
+Imports System.IO.Enumeration
 Imports System.Linq
 Imports System.Runtime.InteropServices
 Imports System.Threading
@@ -22,6 +23,16 @@ Public Class CleanTarget
     Public Property ExcludeFolders As New List(Of String)
     ''' <summary>A folder or file the user added.</summary>
     Public Property IsCustom As Boolean
+    ''' <summary>File name patterns to delete (empty = Pattern decides), e.g. "*.tmp", "*.log".</summary>
+    Public Property Includes As New List(Of String)
+    ''' <summary>File name patterns to keep.</summary>
+    Public Property Excludes As New List(Of String)
+    ''' <summary>Only the files inside subfolders, not the ones directly in the folder.</summary>
+    Public Property SubfoldersOnly As Boolean
+    ''' <summary>Remove folders the clean leaves empty (never the item's own folder).</summary>
+    Public Property RemoveEmptyFolders As Boolean = True
+    ''' <summary>Send files to the Recycle Bin instead of deleting them.</summary>
+    Public Property UseRecycleBin As Boolean
     ''' <summary>File name pattern inside the folders.</summary>
     Public Property Pattern As String = "*"
     Public Property Recursive As Boolean = True
@@ -133,17 +144,35 @@ Public Module CleanerCore
     ''' <summary>Folders in .cache that hold downloaded AI models.</summary>
     Public ReadOnly AiModelFolders As String() = {"huggingface", "torch", "whisper"}
 
-    ''' <summary>A cleaner item for a folder (its content, the folder itself stays) or a single file the user added.</summary>
-    Public Function CustomTarget(p As String) As CleanTarget
-        Dim t As New CleanTarget With {.Id = "custom:" & p, .Group = "Your folders and files", .Name = p, .IsCustom = True}
-        If File.Exists(p) Then
-            t.Description = "File you added."
-            t.Folders = New List(Of String) From {Path.GetDirectoryName(p) & "|" & Path.GetFileName(p) & "|top"}
+    ''' <summary>A cleaner item for a folder (what matches its filters; the folder itself stays) or a single file the user added.</summary>
+    Public Function CustomTarget(e As CustomCleanEntry) As CleanTarget
+        Dim t As New CleanTarget With {.Id = e.Id, .Group = "Your folders and files", .Name = If(e.Name.Trim() <> "", e.Name.Trim(), e.Path),
+                                       .IsCustom = True, .MinAgeHours = Math.Max(0, e.OlderThanDays) * 24, .UseRecycleBin = e.UseRecycleBin,
+                                       .RemoveEmptyFolders = e.DeleteEmptyFolders, .Description = e.Path}
+        If e.IsFile Then
+            t.Folders = New List(Of String) From {Path.GetDirectoryName(e.Path) & "|" & Path.GetFileName(e.Path) & "|top"}
+            t.RemoveEmptyFolders = False
         Else
-            t.Description = "Folder you added: everything inside it is deleted; the folder itself stays."
-            t.Folders = New List(Of String) From {p}
+            t.Folders = New List(Of String) From {e.Path & "|*|" & If(e.Scope = 1, "top", "all")}
+            t.Includes = SplitPatterns(e.Include)
+            t.Excludes = SplitPatterns(e.Exclude)
+            t.SubfoldersOnly = e.Scope = 2
         End If
         Return t
+    End Function
+
+    ''' <summary>"*.tmp|*.log; *.bak" -> {"*.tmp", "*.log", "*.bak"}. "*.*" and "*" mean every file (an empty list).</summary>
+    Public Function SplitPatterns(s As String) As List(Of String)
+        Dim l = If(s, "").Split({"|"c, ";"c, ","c}, StringSplitOptions.RemoveEmptyEntries).Select(Function(x) x.Trim()).Where(Function(x) x <> "").ToList()
+        If l.Any(Function(x) x = "*" OrElse x = "*.*") Then Return New List(Of String)
+        Return l
+    End Function
+
+    ''' <summary>Whether a file name passes the item's include and exclude patterns (Windows-style * and ?).</summary>
+    Public Function PassesFilters(t As CleanTarget, fileName As String) As Boolean
+        If t.Includes.Count > 0 AndAlso Not t.Includes.Any(Function(p) FileSystemName.MatchesWin32Expression(p, fileName, True)) Then Return False
+        If t.Excludes.Any(Function(p) FileSystemName.MatchesWin32Expression(p, fileName, True)) Then Return False
+        Return True
     End Function
 
     ''' <summary>
@@ -200,6 +229,17 @@ Public Module CleanerCore
     ''' Expands %VARIABLES% and "*" folder names: "C:\Users\me\Profiles\*\cache2" gives every existing cache2 folder.
     ''' Only folders that exist are returned; reparse points (junctions, links) are never followed.
     ''' </summary>
+    ''' <summary>The user's own folders are taken as typed (a name may hold % or *); built-in ones are expanded.</summary>
+    Private Function FoldersOf(t As CleanTarget, folder As String) As List(Of String)
+        If Not t.IsCustom Then Return ExpandFolders(folder)
+        Dim l As New List(Of String)
+        Try
+            If Directory.Exists(folder) AndAlso (New DirectoryInfo(folder).Attributes And FileAttributes.ReparsePoint) = 0 Then l.Add(folder)
+        Catch
+        End Try
+        Return l
+    End Function
+
     Public Function ExpandFolders(pattern As String) As List(Of String)
         Dim result As New List(Of String)
         Dim expanded As String = Environment.ExpandEnvironmentVariables(pattern)
@@ -289,10 +329,11 @@ Public Module CleanerCore
         Dim exclude As New HashSet(Of String)(t.ExcludeFolders, StringComparer.OrdinalIgnoreCase)
         For Each spec In t.Folders
             Dim sp = ParseSpec(spec, t)
-            For Each folderPath In ExpandFolders(sp.Folder)
+            For Each folderPath In FoldersOf(t, sp.Folder)
                 Try
-                    For Each fi In EnumerateTargetFiles(folderPath, sp.Pattern, sp.Recursive, exclude)
+                    For Each fi In EnumerateTargetFiles(folderPath, sp.Pattern, sp.Recursive, exclude, t.SubfoldersOnly)
                         ct.ThrowIfCancellationRequested()
+                        If Not PassesFilters(t, fi.Name) Then Continue For
                         If t.MinAgeHours > 0 AndAlso fi.LastWriteTime > limit Then Continue For
                         If Not seen.Add(fi.FullName) Then Continue For
                         r.Files.Add(fi.FullName)
@@ -309,8 +350,18 @@ Public Module CleanerCore
     End Function
 
     ''' <summary>Files in a folder; subfolders named in exclude (directly inside it) are skipped.</summary>
-    Private Iterator Function EnumerateTargetFiles(folderPath As String, pattern As String, recursive As Boolean, exclude As HashSet(Of String)) As IEnumerable(Of FileInfo)
+    Private Iterator Function EnumerateTargetFiles(folderPath As String, pattern As String, recursive As Boolean, exclude As HashSet(Of String),
+                                                   Optional subfoldersOnly As Boolean = False) As IEnumerable(Of FileInfo)
         Dim di As New DirectoryInfo(folderPath)
+        If subfoldersOnly Then
+            For Each sd In di.EnumerateDirectories("*", TopOnly)
+                If exclude.Contains(sd.Name) Then Continue For
+                For Each fi In sd.EnumerateFiles(pattern, Recurse)
+                    Yield fi
+                Next
+            Next
+            Return
+        End If
         If Not recursive OrElse exclude.Count = 0 Then
             For Each fi In di.EnumerateFiles(pattern, If(recursive, Recurse, TopOnly))
                 Yield fi
@@ -343,6 +394,11 @@ Public Module CleanerCore
             Return res
         End If
         Dim dirs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If scan.Target.UseRecycleBin Then
+            RecycleFiles(scan, res, dirs, ct)
+            If scan.Target.RemoveEmptyFolders Then RemoveEmptyFolders(scan.Target, dirs)
+            Return res
+        End If
         For Each f In scan.Files
             ct.ThrowIfCancellationRequested()
             Try
@@ -358,9 +414,54 @@ Public Module CleanerCore
                 res.Failed += 1
             End Try
         Next
-        RemoveEmptyFolders(scan.Target, dirs)
+        If scan.Target.RemoveEmptyFolders Then RemoveEmptyFolders(scan.Target, dirs)
         Return res
     End Function
+
+    <StructLayout(LayoutKind.Sequential, CharSet:=CharSet.Unicode)>
+    Private Structure SHFILEOPSTRUCT
+        Public hwnd As IntPtr
+        Public wFunc As Integer
+        Public pFrom As String
+        Public pTo As String
+        Public fFlags As Short
+        Public fAnyOperationsAborted As Boolean
+        Public hNameMappings As IntPtr
+        Public lpszProgressTitle As String
+    End Structure
+
+    <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
+    Private Function SHFileOperation(ByRef op As SHFILEOPSTRUCT) As Integer
+    End Function
+
+    ''' <summary>Moves the scanned files to the Recycle Bin, a few hundred at a time, without any window.</summary>
+    Private Sub RecycleFiles(scan As CleanScanResult, res As CleanResult, dirs As HashSet(Of String), ct As CancellationToken)
+        If Not OperatingSystem.IsWindows() Then Return
+        Const FO_DELETE As Integer = 3
+        Const FOF_SILENT As Short = &H4, FOF_NOCONFIRMATION As Short = &H10, FOF_ALLOWUNDO As Short = &H40, FOF_NOERRORUI As Short = &H400
+        Dim sizes As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
+        For k As Integer = 0 To scan.Files.Count - 1
+            sizes(scan.Files(k)) = scan.Sizes(k)
+        Next
+        For i As Integer = 0 To scan.Files.Count - 1 Step 200
+            ct.ThrowIfCancellationRequested()
+            Dim batch = scan.Files.Skip(i).Take(200).Where(Function(f) File.Exists(f)).ToList()
+            If batch.Count = 0 Then Continue For
+            Dim op As New SHFILEOPSTRUCT With {.wFunc = FO_DELETE, .pFrom = String.Join(ChrW(0), batch) & ChrW(0) & ChrW(0),
+                                               .fFlags = FOF_SILENT Or FOF_NOCONFIRMATION Or FOF_ALLOWUNDO Or FOF_NOERRORUI}
+            SHFileOperation(op)
+            For j As Integer = 0 To batch.Count - 1
+                Dim f As String = batch(j)
+                If File.Exists(f) Then
+                    res.Failed += 1
+                Else
+                    res.Deleted += 1
+                    res.FreedBytes += sizes(f)
+                    dirs.Add(Path.GetDirectoryName(f))
+                End If
+            Next
+        Next
+    End Sub
 
     ''' <summary>Removes folders emptied by the clean, but never the target's own folders.</summary>
     Private Sub RemoveEmptyFolders(t As CleanTarget, dirs As HashSet(Of String))
@@ -368,7 +469,7 @@ Public Module CleanerCore
         For Each spec In t.Folders
             Dim sp = ParseSpec(spec, t)
             If Not sp.Recursive Then Continue For
-            For Each d In ExpandFolders(sp.Folder)
+            For Each d In FoldersOf(t, sp.Folder)
                 roots.Add(Path.TrimEndingDirectorySeparator(d))
             Next
         Next

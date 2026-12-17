@@ -135,7 +135,7 @@ Public Class CleanerTests
             Dim folder = Path.Combine(d.Path, "Mine")
             d.File("Mine/a.txt", "a")
             d.File("Mine/sub/b.txt", "bb")
-            Dim t = CleanerCore.CustomTarget(folder)
+            Dim t = CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .DeleteEmptyFolders = True})
             Assert.True(t.IsCustom)
             Dim scan = CleanerCore.Scan(t)
             Assert.Equal(2, scan.Files.Count)
@@ -150,7 +150,7 @@ Public Class CleanerTests
         Using d As New TestDir()
             Dim f = d.File("Logs/big.log", "12345")
             Dim other = d.File("Logs/keep.log", "1")
-            Dim scan = CleanerCore.Scan(CleanerCore.CustomTarget(f))
+            Dim scan = CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = f, .IsFile = True}))
             Assert.Single(scan.Files)
             CleanerCore.Clean(scan)
             Assert.False(File.Exists(f))
@@ -166,5 +166,89 @@ Public Class CleanerTests
         Using d As New TestDir()
             Assert.False(CleanerCore.IsProtectedPath(Path.Combine(d.Path, "anything")))
         End Using
+    End Sub
+    Private Shared Function Names(scan As CleanScanResult) As List(Of String)
+        Return scan.Files.Select(Function(f) Path.GetFileName(f)).OrderBy(Function(x) x).ToList()
+    End Function
+
+    <Fact>
+    Public Sub CustomIncludeAndExclude()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "F")
+            d.File("F/a.tmp", "1") : d.File("F/b.log", "1") : d.File("F/c.txt", "1") : d.File("F/sub/keep.tmp", "1") : d.File("F/sub/d.LOG", "1")
+            Dim e As New CustomCleanEntry With {.Path = folder, .Include = "*.tmp|*.log", .Exclude = "keep.*"}
+            Assert.Equal({"a.tmp", "b.log", "d.LOG"}, Names(CleanerCore.Scan(CleanerCore.CustomTarget(e))))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CustomScopes()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "F")
+            d.File("F/top.txt", "1") : d.File("F/sub/inner.txt", "1") : d.File("F/sub/deep/deeper.txt", "1")
+            Dim all = CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .Scope = 0}))
+            Dim top = CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .Scope = 1}))
+            Dim subs = CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .Scope = 2}))
+            Assert.Equal(3, all.Files.Count)
+            Assert.Equal({"top.txt"}, Names(top))
+            Assert.Equal({"deeper.txt", "inner.txt"}, Names(subs))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CustomOlderThan()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "F")
+            Dim old = d.File("F/old.txt", "1")
+            d.File("F/new.txt", "1")
+            File.SetLastWriteTime(old, DateTime.Now.AddDays(-40))
+            File.SetLastAccessTime(old, DateTime.Now.AddDays(-40))
+            File.SetCreationTime(old, DateTime.Now.AddDays(-40))
+            Dim scan = CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .OlderThanDays = 30}))
+            Assert.Equal({"old.txt"}, Names(scan))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CustomEmptyFoldersOnlyWhenAsked()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "F")
+            d.File("F/sub/a.txt", "1")
+            CleanerCore.Clean(CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder})))
+            Assert.True(Directory.Exists(Path.Combine(folder, "sub")))
+            d.File("F/sub/b.txt", "1")
+            CleanerCore.Clean(CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder, .DeleteEmptyFolders = True})))
+            Assert.False(Directory.Exists(Path.Combine(folder, "sub")))
+            Assert.True(Directory.Exists(folder))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CustomFolderNameWithPercentWorks()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "100%done")
+            d.File("100%done/a.txt", "1")
+            Assert.Single(CleanerCore.Scan(CleanerCore.CustomTarget(New CustomCleanEntry With {.Path = folder})).Files)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub OldCustomPathsBecomeEntries()
+        Dim s As New AppSettings()
+        s.CustomCleanPaths.Add("C:\Junk")
+        s.CleanerUnchecked.Add("+custom:C:\Junk")
+        s.Fix()
+        Assert.Empty(s.CustomCleanPaths)
+        Dim e = Assert.Single(s.CustomCleanEntries)
+        Assert.Equal("custom:C:\Junk", e.Id)
+        Assert.True(e.DeleteEmptyFolders)
+        Assert.Equal(0, CleanerCore.SplitPatterns(e.Include).Count)
+    End Sub
+
+    <Fact>
+    Public Sub PatternSplitting()
+        Assert.Equal({"*.tmp", "*.log", "*.bak"}, CleanerCore.SplitPatterns("*.tmp| *.log; *.bak"))
+        Assert.Empty(CleanerCore.SplitPatterns("*.*"))
+        Assert.Empty(CleanerCore.SplitPatterns(""))
     End Sub
 End Class

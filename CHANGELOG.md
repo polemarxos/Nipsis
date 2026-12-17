@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- Disk Cleaner: your own folders and files can now be edited (Edit button or double-click). For each one: a name, which files to delete (e.g. `*.tmp|*.log`) and which to keep, this folder and its subfolders / only this folder / only the subfolders, only files older than N days, delete folders left empty, and move to the Recycle Bin instead of deleting. Items added with earlier versions keep working as before.
+- Duplicate Files Finder: Options window to match by content, name, size and/or modified time, skip files smaller than a size, look only at chosen file types (or your own extensions), and skip folders. "Add drive" adds a whole drive. The folder list is kept for next time.
+- Lists are easier to read in the dark theme: group titles in a light colour, and selected rows keep readable text.
+
 ## 1.4.0
 
 - New: Windows Repair. Runs DISM CheckHealth, ScanHealth and RestoreHealth, SFC /scannow, CHKDSK /scan and the cleanup of old update files (with a size check first), one after the other, with the output shown live and each result explained in plain words.
