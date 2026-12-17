@@ -5,6 +5,11 @@ Public Module Fmt
     Private ReadOnly Units As String() = {"B", "KB", "MB", "GB", "TB"}
 
     ''' <summary>1536 -> "1.5 KB" (Greek: "1,5 KB").</summary>
+    ''' <summary>1655 -> "1,655" in English, "1.655" in Greek (the app's language, not Windows' region).</summary>
+    Public Function Number(n As Long) As String
+        Return n.ToString("N0", If(Lang.IsGreek, CultureInfo.GetCultureInfo("el-GR"), CultureInfo.InvariantCulture))
+    End Function
+
     Public Function Bytes(n As Long) As String
         If n < 0 Then n = 0
         Dim v As Double = n

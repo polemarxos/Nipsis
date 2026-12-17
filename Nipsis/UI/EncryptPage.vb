@@ -28,6 +28,7 @@ Public Class EncryptPage
                                                                              End Sub)
         _encrypt = AddButton(Lang.Tr("Encrypt"), ButtonKind.Primary, ChrW(&HE72E), AddressOf EncryptAll)
         _decrypt = AddButton(Lang.Tr("Decrypt"), ButtonKind.Neutral, ChrW(&HE785), AddressOf DecryptAll)
+        AddSelectButtons(Function() _list)
 
         _list = MakeList("Name|280", "Size|110|r", "State|130", "Location|420")
         _list.MultiSelect = True
@@ -98,6 +99,12 @@ Public Class EncryptPage
         If files.Count = 0 Then SetStatus(Lang.Tr("Add files to encrypt, or encrypted .nipsis files to open."))
     End Sub
 
+    ''' <summary>The files to work on: the selected rows, or every row when none is selected.</summary>
+    Private Function Targets() As List(Of String)
+        Dim sel = _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing).Select(Function(i) CStr(i.Tag)).ToList()
+        Return If(sel.Count > 0, sel, Paths())
+    End Function
+
     Private Function Paths() As List(Of String)
         Return _list.Items.Cast(Of ListViewItem)().Select(Function(i) CStr(i.Tag)).ToList()
     End Function
@@ -138,7 +145,7 @@ Public Class EncryptPage
     End Sub
 
     Private Async Sub EncryptAll()
-        Dim files = Paths().Where(Function(f) Not EncryptCore.IsEncryptedFile(f)).ToList()
+        Dim files = Targets().Where(Function(f) Not EncryptCore.IsEncryptedFile(f)).ToList()
         If files.Count = 0 Then Return
         If _pass.Text.Length < 8 Then
             MessageBox.Show(FindForm(), Lang.Tr("Use a password of at least 8 characters."), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -164,7 +171,7 @@ Public Class EncryptPage
                                         EncryptCore.EncryptFile(f, dest, password, Sub(pc) SetProgress(pc), ct)
                                         made.Add(dest)
                                         If shred Then
-                                            Dim sr = ShredderCore.ShredPaths({f}, AppSettings.Current.ShredPasses)
+                                            Dim sr = ShredderCore.ShredPaths({f}, CType(AppSettings.Current.ShredMethod, ShredMethod))
                                             notShredded.AddRange(sr.Failed)
                                         End If
                                     Next
@@ -173,7 +180,9 @@ Public Class EncryptPage
         If ok Then
             Log.Write("Encrypted " & made.Count & " file(s)")
             If notShredded.Count = 0 Then
-                SetStatus(Lang.Tr("{0} file(s) encrypted (.nipsis).", made.Count), UiTheme.Good)
+                Dim done As String = Lang.Tr("{0} file(s) encrypted (.nipsis).", made.Count)
+                If Not shred Then done &= " " & Lang.Tr("The original files were kept; tick ""Shred the originals"" to remove them.")
+                SetStatus(done, UiTheme.Good)
             Else
                 SetStatus(Lang.Tr("{0} file(s) encrypted, but these originals could not be shredded (in use?): {1}", made.Count,
                                   String.Join(", ", notShredded.Select(Function(x) IO.Path.GetFileName(x)))), UiTheme.Warn)
@@ -184,7 +193,7 @@ Public Class EncryptPage
     End Sub
 
     Private Async Sub DecryptAll()
-        Dim files = Paths().Where(Function(f) EncryptCore.IsEncryptedFile(f)).ToList()
+        Dim files = Targets().Where(Function(f) EncryptCore.IsEncryptedFile(f)).ToList()
         If files.Count = 0 Then Return
         If _pass.Text = "" Then
             MessageBox.Show(FindForm(), Lang.Tr("Enter the password."), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Information)

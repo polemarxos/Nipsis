@@ -36,6 +36,8 @@ End Class
 Public Class CleanScanResult
     Public Property Target As CleanTarget
     Public Property Files As New List(Of String)
+    ''' <summary>The size of each file in Files (same order), so totals over several items can skip shared files.</summary>
+    Public Property Sizes As New List(Of Long)
     Public Property Bytes As Long
     ''' <summary>Set when the target was skipped (e.g. the browser is running).</summary>
     Public Property SkipReason As String = ""
@@ -73,10 +75,9 @@ Public Module CleanerCore
               .Folders = {"%PROGRAMDATA%\Microsoft\Windows\WER\ReportArchive", "%PROGRAMDATA%\Microsoft\Windows\WER\ReportQueue",
                           "%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive", "%LOCALAPPDATA%\Microsoft\Windows\WER\ReportQueue"}.ToList()})
         l.Add(New CleanTarget With {.Id = "dumps", .Group = "Windows", .Name = "Memory dumps (*.dmp)",
-              .Description = "Memory dumps (.dmp) Windows and programs write when they crash or hang: blue-screen dumps, MEMORY.DMP, live kernel reports and program crash dumps.",
+              .Description = "Memory dumps (.dmp) Windows and programs write when they crash or hang: blue-screen dumps, MEMORY.DMP, live kernel reports and program crash dumps. Dumps inside error reports belong to Error reports.",
               .Folders = {"%LOCALAPPDATA%\CrashDumps|*.dmp", "%WINDIR%\Minidump|*.dmp", "%WINDIR%|MEMORY.DMP|top",
-                          "%WINDIR%\LiveKernelReports|*.dmp", "%PROGRAMDATA%\Microsoft\Windows\WER|*.dmp",
-                          "%LOCALAPPDATA%\Microsoft\Windows\WER|*.dmp"}.ToList()})
+                          "%WINDIR%\LiveKernelReports|*.dmp"}.ToList()})
         l.Add(New CleanTarget With {.Id = "shaders", .Group = "Windows", .Name = "Graphics shader cache",
               .Description = "DirectX, NVIDIA and AMD shader caches. Games rebuild them, so the first start can be slower.",
               .Folders = {"%LOCALAPPDATA%\D3DSCache", "%LOCALAPPDATA%\NVIDIA\DXCache", "%LOCALAPPDATA%\NVIDIA\GLCache",
@@ -295,6 +296,7 @@ Public Module CleanerCore
                         If t.MinAgeHours > 0 AndAlso fi.LastWriteTime > limit Then Continue For
                         If Not seen.Add(fi.FullName) Then Continue For
                         r.Files.Add(fi.FullName)
+                        r.Sizes.Add(fi.Length)
                         r.Bytes += fi.Length
                     Next
                 Catch ex As OperationCanceledException

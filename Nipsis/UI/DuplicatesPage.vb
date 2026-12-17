@@ -38,6 +38,8 @@ Public Class DuplicatesPage
         _scan = AddButton(Lang.Tr("Find duplicates"), ButtonKind.Primary, ChrW(&HE721), AddressOf Scan)
         _delete = AddButton(Lang.Tr("Remove ticked"), ButtonKind.Danger, ChrW(&HE74D), AddressOf RemoveTicked)
         _delete.Enabled = False
+        ' "Select all" ticks every copy except the oldest of each group, so one copy always stays
+        AddSelectButtons(Function() _list, AddressOf TickAllButOldest)
         DisableWhileBusy(_minSize, _folders)
 
         _list = MakeList("File|280", "Size|100|r", "Modified|140", "Folder|440")
@@ -78,6 +80,29 @@ Public Class DuplicatesPage
     End Sub
 
     Private _filling As Boolean
+
+    Protected Overrides Sub OnBulkCheckStart()
+        _filling = True
+    End Sub
+
+    Protected Overrides Sub OnBulkCheckEnd()
+        _filling = False
+        UpdateDeleteButton()
+    End Sub
+
+    Private Sub TickAllButOldest()
+        OnBulkCheckStart()
+        _list.BeginUpdate()
+        For Each g As ListViewGroup In _list.Groups
+            Dim first As Boolean = True
+            For Each it As ListViewItem In g.Items
+                it.Checked = Not first
+                first = False
+            Next
+        Next
+        _list.EndUpdate()
+        OnBulkCheckEnd()
+    End Sub
 
     Private Sub UpdateDeleteButton()
         If _filling Then Return            ' filling thousands of ticked rows would recount the list for every row

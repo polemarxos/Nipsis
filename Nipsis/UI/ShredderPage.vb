@@ -9,7 +9,18 @@ Public Class ShredderPage
     Inherits ToolPage
 
     Private ReadOnly _list As ListView
-    Private ReadOnly _passes As New NumericUpDown With {.Minimum = 1, .Maximum = 7, .Width = 56, .Margin = New Padding(4, 6, 12, 0)}
+    Private ReadOnly _method As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 250, .Margin = New Padding(4, 5, 12, 0)}
+    Private ReadOnly _methodNote As Label
+
+    ''' <summary>Names and one-line explanations of the methods, in ShredMethod order.</summary>
+    Private Shared ReadOnly MethodNames As String() = {
+        "Quick: 1 pass of random data", "Zeros: 1 pass", "DoD 5220.22-M: 3 passes", "DoD 5220.22-M ECE: 7 passes", "Gutmann: 35 passes"}
+    Private Shared ReadOnly MethodNotes As String() = {
+        "Recommended. Overwrites everything once with random data. On today's hard disks and SSDs one pass is enough; recovery tools find nothing.",
+        "Overwrites once with zeros. Just as fast and effective as Quick on today's drives, but a zero-filled area shows that something was wiped there.",
+        "US Department of Defense method: zeros, ones, random. Three times slower; no real gain on drives made after about 2001. Often asked for by company rules.",
+        "Extended DoD method: the 3 DoD passes, random, then the 3 DoD passes again. Seven times slower; meant for old drives and strict rules.",
+        "Peter Gutmann's 1996 method for old drive types (MFM/RLL). 35 times slower and pointless on modern drives; on an SSD it only causes wear."}
     Private ReadOnly _shred As FlatButton
 
     Public Sub New()
@@ -22,17 +33,23 @@ Public Class ShredderPage
                                                                                  Next
                                                                                  UpdateState()
                                                                              End Sub)
-        Dim lbl = UiTheme.MakeLabel(Lang.Tr("Passes:"))
+        AddSelectButtons(Function() _list)
+        Dim lbl = UiTheme.MakeLabel(Lang.Tr("Method:"))
         lbl.Margin = New Padding(10, 9, 0, 0)
         Toolbar.Controls.Add(lbl)
-        Toolbar.Controls.Add(_passes)
-        _passes.Value = AppSettings.Current.ShredPasses
-        AddHandler _passes.ValueChanged, Sub()
-                                             AppSettings.Current.ShredPasses = CInt(_passes.Value)
-                                             AppSettings.Current.Save()
-                                         End Sub
+        Toolbar.Controls.Add(_method)
+        For Each n In MethodNames
+            _method.Items.Add(Lang.Tr(n))
+        Next
+        _method.SelectedIndex = AppSettings.Current.ShredMethod
         _shred = AddButton(Lang.Tr("Shred"), ButtonKind.Danger, ChrW(&HE894), AddressOf Shred)
-        DisableWhileBusy(_passes)
+        DisableWhileBusy(_method)
+        _methodNote = UiTheme.MakeLabel(Lang.Tr(MethodNotes(_method.SelectedIndex)), True)
+        AddHandler _method.SelectedIndexChanged, Sub()
+                                                     AppSettings.Current.ShredMethod = _method.SelectedIndex
+                                                     AppSettings.Current.Save()
+                                                     _methodNote.Text = Lang.Tr(MethodNotes(_method.SelectedIndex))
+                                                 End Sub
 
         _list = MakeList("Name|260", "Size|110|r", "Location|520")
         _list.MultiSelect = True
@@ -41,7 +58,12 @@ Public Class ShredderPage
         note.Dock = DockStyle.Bottom
         note.Height = 44
         note.Padding = New Padding(0, 8, 0, 0)
+        _methodNote.AutoSize = False
+        _methodNote.Dock = DockStyle.Bottom
+        _methodNote.Height = 30
+        _methodNote.Padding = New Padding(0, 8, 0, 0)
         Body.Controls.Add(Framed(_list))
+        Body.Controls.Add(_methodNote)
         Body.Controls.Add(note)
         FileDrop.Enable(_list, AddressOf AddPaths)
         UpdateState()
@@ -95,9 +117,9 @@ Public Class ShredderPage
         Dim paths = _list.Items.Cast(Of ListViewItem)().Select(Function(i) CStr(i.Tag)).ToList()
         If paths.Count = 0 Then Return
         If Not Confirm(Lang.Tr("Shred {0} item(s)? They will be gone for good and cannot be restored, not even from the Recycle Bin.", paths.Count), True) Then Return
-        Dim passes As Integer = CInt(_passes.Value)
+        Dim method As ShredMethod = CType(_method.SelectedIndex, ShredMethod)
         Dim res As ShredResult = Nothing
-        Dim ok = Await RunAsync(Sub(ct) res = ShredderCore.ShredPaths(paths, passes, Sub(f) SetStatus(Lang.Tr("Shredding {0}...", Path.GetFileName(f))), ct),
+        Dim ok = Await RunAsync(Sub(ct) res = ShredderCore.ShredPaths(paths, method, Sub(f) SetStatus(Lang.Tr("Shredding {0}...", Path.GetFileName(f))), ct),
                                 Lang.Tr("Shredding..."))
         For Each it In _list.Items.Cast(Of ListViewItem)().ToList()
             Dim p As String = CStr(it.Tag)

@@ -10,57 +10,111 @@ Public Class ShredResult
     Public Property Failed As New List(Of String)
 End Class
 
+''' <summary>How the content of a file is overwritten before it is deleted.</summary>
+Public Enum ShredMethod
+    ''' <summary>1 pass of random data.</summary>
+    Quick = 0
+    ''' <summary>1 pass of zeros.</summary>
+    Zeros = 1
+    ''' <summary>DoD 5220.22-M: zeros, ones, random (3 passes).</summary>
+    DoD3 = 2
+    ''' <summary>DoD 5220.22-M ECE: the 3 DoD passes, random, the 3 DoD passes again (7 passes).</summary>
+    DoD7 = 3
+    ''' <summary>Peter Gutmann's 35 passes: 4 random, 27 fixed patterns, 4 random.</summary>
+    Gutmann = 4
+End Enum
+
 ''' <summary>
-''' Deletes files so ordinary undelete tools cannot bring them back: the content is overwritten, the name is replaced
-''' with a random one, the file is cut to zero length and then deleted.
-''' On SSDs the drive itself may keep old copies of the data (wear levelling), so there encrypting the file first
-''' is the stronger protection; one pass is enough on any modern drive.
+''' Deletes files so ordinary undelete tools cannot bring them back: the content is overwritten (with the chosen
+''' method), the name is replaced with a random one, the file is cut to zero length and then deleted.
+''' Links are only removed, never written through. On SSDs the drive itself may keep old copies of the data (wear
+''' levelling), so there encrypting the file first is the stronger protection; one pass is enough on any modern drive.
 ''' </summary>
 Public Module ShredderCore
 
-    Private Const BufferSize As Integer = 1024 * 1024
+    ''' <summary>A multiple of 3, so Gutmann's 3-byte patterns continue seamlessly from one buffer to the next.</summary>
+    Private Const BufferSize As Integer = 3 * 349525
 
-    Public Function ShredPaths(paths As IEnumerable(Of String), passes As Integer,
+    ''' <summary>The passes of a method: each is a byte pattern to repeat, or Nothing for random data.</summary>
+    Public Function Passes(method As ShredMethod) As List(Of Byte())
+        Dim zeros As Byte() = {&H0}
+        Dim ones As Byte() = {&HFF}
+        Select Case method
+            Case ShredMethod.Zeros
+                Return New List(Of Byte()) From {zeros}
+            Case ShredMethod.DoD3
+                Return New List(Of Byte()) From {zeros, ones, Nothing}
+            Case ShredMethod.DoD7
+                Return New List(Of Byte()) From {zeros, ones, Nothing, Nothing, zeros, ones, Nothing}
+            Case ShredMethod.Gutmann
+                Dim l As New List(Of Byte())
+                For i As Integer = 1 To 4
+                    l.Add(Nothing)
+                Next
+                l.Add(New Byte() {&H55})
+                l.Add(New Byte() {&HAA})
+                l.Add(New Byte() {&H92, &H49, &H24})
+                l.Add(New Byte() {&H49, &H24, &H92})
+                l.Add(New Byte() {&H24, &H92, &H49})
+                For v As Integer = 0 To &HFF Step &H11
+                    l.Add(New Byte() {CByte(v)})
+                Next
+                l.Add(New Byte() {&H92, &H49, &H24})
+                l.Add(New Byte() {&H49, &H24, &H92})
+                l.Add(New Byte() {&H24, &H92, &H49})
+                l.Add(New Byte() {&H6D, &HB6, &HDB})
+                l.Add(New Byte() {&HB6, &HDB, &H6D})
+                l.Add(New Byte() {&HDB, &H6D, &HB6})
+                For i As Integer = 1 To 4
+                    l.Add(Nothing)
+                Next
+                Return l
+            Case Else
+                Return New List(Of Byte()) From {Nothing}
+        End Select
+    End Function
+
+    Public Function ShredPaths(paths As IEnumerable(Of String), method As ShredMethod,
                                Optional progress As Action(Of String) = Nothing, Optional ct As CancellationToken = Nothing) As ShredResult
         Dim res As New ShredResult()
-        passes = Math.Clamp(passes, 1, 7)
+        Dim plan As List(Of Byte()) = Passes(method)
         For Each p In paths
             ct.ThrowIfCancellationRequested()
             If Directory.Exists(p) Then
-                ShredFolder(p, passes, res, progress, ct)
+                ShredFolder(p, plan, res, progress, ct)
             ElseIf File.Exists(p) Then
-                ShredOne(p, passes, res, progress, ct)
+                ShredOne(p, plan, res, progress, ct)
             End If
         Next
         Return res
     End Function
 
-    Private Sub ShredFolder(dir As String, passes As Integer, res As ShredResult, progress As Action(Of String), ct As CancellationToken)
-        If (File.GetAttributes(dir) And FileAttributes.ReparsePoint) <> 0 Then
+    Private Sub ShredFolder(folderPath As String, plan As List(Of Byte()), res As ShredResult, progress As Action(Of String), ct As CancellationToken)
+        If (File.GetAttributes(folderPath) And FileAttributes.ReparsePoint) <> 0 Then
             ' a link to another folder: remove only the link, never what it points to
-            Directory.Delete(dir)
+            Directory.Delete(folderPath)
             Return
         End If
-        For Each f In Directory.GetFiles(dir)
-            ShredOne(f, passes, res, progress, ct)
+        For Each f In Directory.GetFiles(folderPath)
+            ShredOne(f, plan, res, progress, ct)
         Next
-        For Each d In Directory.GetDirectories(dir)
-            ShredFolder(d, passes, res, progress, ct)
+        For Each d In Directory.GetDirectories(folderPath)
+            ShredFolder(d, plan, res, progress, ct)
         Next
         Try
-            Dim renamed As String = Path.Combine(Path.GetDirectoryName(dir), RandomName(Path.GetFileName(dir).Length))
-            Directory.Move(dir, renamed)
+            Dim renamed As String = Path.Combine(Path.GetDirectoryName(folderPath), RandomName(Path.GetFileName(folderPath).Length))
+            Directory.Move(folderPath, renamed)
             Directory.Delete(renamed, False)
         Catch
             Try
-                Directory.Delete(dir, False)
+                Directory.Delete(folderPath, False)
             Catch ex As Exception
-                res.Failed.Add(dir)
+                res.Failed.Add(folderPath)
             End Try
         End Try
     End Sub
 
-    Private Sub ShredOne(file As String, passes As Integer, res As ShredResult, progress As Action(Of String), ct As CancellationToken)
+    Private Sub ShredOne(file As String, plan As List(Of Byte()), res As ShredResult, progress As Action(Of String), ct As CancellationToken)
         ct.ThrowIfCancellationRequested()          ' Stop is honoured between files, never in the middle of one
         progress?.Invoke(file)
         Try
@@ -76,15 +130,17 @@ Public Module ShredderCore
             If length > 0 Then
                 Using fs As New FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)
                     Dim buf(CInt(Math.Min(BufferSize, length)) - 1) As Byte
-                    For pass As Integer = 1 To passes
-                        ' pass 1 random; with more passes: zeros, ones and random again
-                        Dim fill As Integer = If(passes = 1 OrElse pass = passes, -1, If(pass Mod 2 = 0, &HFF, 0))
-                        If fill >= 0 Then Array.Fill(buf, CByte(fill))
+                    For Each pattern In plan
+                        If pattern IsNot Nothing Then
+                            For i As Integer = 0 To buf.Length - 1
+                                buf(i) = pattern(i Mod pattern.Length)
+                            Next
+                        End If
                         fs.Position = 0
                         Dim left As Long = length
                         While left > 0
                             Dim n As Integer = CInt(Math.Min(buf.Length, left))
-                            If fill < 0 Then RandomNumberGenerator.Fill(buf.AsSpan(0, n))
+                            If pattern Is Nothing Then RandomNumberGenerator.Fill(buf.AsSpan(0, n))
                             fs.Write(buf, 0, n)
                             left -= n
                         End While
@@ -105,8 +161,6 @@ Public Module ShredderCore
             IO.File.Delete(target)
             res.Files += 1
             res.Bytes += length
-        Catch ex As OperationCanceledException
-            Throw
         Catch ex As Exception
             res.Failed.Add(file)
             Log.Write("Could not shred " & file, ex)

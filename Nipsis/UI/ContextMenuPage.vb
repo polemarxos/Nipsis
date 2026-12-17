@@ -22,6 +22,7 @@ Public Class ContextMenuPage
         _disable = AddButton(Lang.Tr("Disable"), ButtonKind.Primary, ChrW(&HE71A), Sub() Switch(False))
         AddButton(Lang.Tr("Refresh"), ButtonKind.Neutral, ChrW(&HE72C), AddressOf LoadList)
         _restart = AddButton(Lang.Tr("Restart Explorer"), ButtonKind.Neutral, ChrW(&HE777), AddressOf RestartExplorer)
+        AddSelectButtons(Function() _list)
         _showWindows.Text = Lang.Tr("Show Windows entries")
         Toolbar.Controls.Add(_showWindows)
         AddHandler _showWindows.CheckedChanged, Sub() Fill()

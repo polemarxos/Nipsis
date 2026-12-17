@@ -14,6 +14,14 @@ Public Class StartupTests
     End Sub
 
     <Fact>
+    Public Sub ServiceStartTypes()
+        Assert.Equal("auto", StartupCore.StartTypeName(2, False))
+        Assert.Equal("delayed-auto", StartupCore.StartTypeName(2, True))
+        Assert.Equal("demand", StartupCore.StartTypeName(3, False))
+        Assert.Equal("disabled", StartupCore.StartTypeName(4, False))
+    End Sub
+
+    <Fact>
     Public Sub ApprovedValuesLikeTaskManager()
         Dim off = StartupCore.MakeApprovedValue(False, New DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc))
         Dim on_ = StartupCore.MakeApprovedValue(True)

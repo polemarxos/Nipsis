@@ -82,6 +82,46 @@ Public Class ToolPage
         Return b
     End Function
 
+    ''' <summary>
+    ''' "Select all" and "Select none" buttons for a list: lists with tick boxes are ticked/unticked, other lists get
+    ''' their rows selected. selectAll can replace what "Select all" does (e.g. duplicates keep one copy unticked).
+    ''' </summary>
+    Protected Sub AddSelectButtons(getList As Func(Of ListView), Optional selectAll As Action = Nothing)
+        AddButton(Lang.Tr("Select all"), ButtonKind.Neutral, ChrW(&HE8B3), Sub()
+                                                                            If selectAll IsNot Nothing Then
+                                                                                selectAll()
+                                                                            Else
+                                                                                SetAll(getList(), True)
+                                                                            End If
+                                                                        End Sub)
+        AddButton(Lang.Tr("Select none"), ButtonKind.Neutral, ChrW(&HE711), Sub() SetAll(getList(), False))
+    End Sub
+
+    ''' <summary>Ticks/unticks (or selects/deselects) every row in one go.</summary>
+    Protected Sub SetAll(lv As ListView, value As Boolean)
+        If lv Is Nothing Then Return
+        OnBulkCheckStart()
+        lv.BeginUpdate()
+        Try
+            For Each it As ListViewItem In lv.Items
+                If it Is Nothing Then Continue For
+                If lv.CheckBoxes Then it.Checked = value Else it.Selected = value
+            Next
+        Finally
+            lv.EndUpdate()
+            OnBulkCheckEnd()
+        End Try
+        If Not lv.CheckBoxes AndAlso value Then lv.Focus()
+    End Sub
+
+    ''' <summary>Called before many rows are ticked at once (pages skip per-row work then).</summary>
+    Protected Overridable Sub OnBulkCheckStart()
+    End Sub
+
+    ''' <summary>Called after many rows were ticked at once.</summary>
+    Protected Overridable Sub OnBulkCheckEnd()
+    End Sub
+
     ''' <summary>Other controls to grey out while a job runs.</summary>
     Protected Sub DisableWhileBusy(ParamArray cs As Control())
         _busyControls.AddRange(cs)

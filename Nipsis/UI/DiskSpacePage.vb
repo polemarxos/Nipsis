@@ -137,12 +137,12 @@ Public Class DiskSpacePage
         For Each t In _result.ByExtension.Take(300)
             Dim it As New ListViewItem(If(t.Extension = "(none)", Lang.Tr("(no extension)"), t.Extension))
             it.SubItems.Add(Fmt.Bytes(t.Size))
-            it.SubItems.Add(t.Count.ToString("N0"))
+            it.SubItems.Add(Fmt.Number(t.Count))
             it.SubItems.Add((t.Size * 100.0 / total).ToString("0.0") & " %")
             _types.Items.Add(it)
         Next
         _types.EndUpdate()
-        Dim msg As String = Lang.Tr("{0} in {1} files.", Fmt.Bytes(_result.Root.Size), _result.Root.FileCount.ToString("N0"))
+        Dim msg As String = Lang.Tr("{0} in {1} files.", Fmt.Bytes(_result.Root.Size), Fmt.Number(_result.Root.FileCount))
         If _result.SkippedFolders > 0 Then msg &= " " & Lang.Tr("{0} folder(s) could not be read.", _result.SkippedFolders)
         SetStatus(msg, UiTheme.Accent)
     End Sub

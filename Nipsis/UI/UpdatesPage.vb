@@ -21,6 +21,7 @@ Public Class UpdatesPage
         _updateAll = AddButton(Lang.Tr("Update all"), ButtonKind.Neutral, ChrW(&HE896), AddressOf UpdateAll)
         _updateSel.Enabled = False
         _updateAll.Enabled = False
+        AddSelectButtons(Function() _list)
 
         _list = MakeList("Program|260", "Id|230", "Installed|120", "Available|120", "Source|90")
         _list.CheckBoxes = True

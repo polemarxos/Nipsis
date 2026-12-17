@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Startup Manager now also shows scheduled tasks that run at startup or sign-in, and services that start automatically (or were disabled), grouped by kind. "Hide Microsoft entries" (on by default) hides the parts of Windows. Services are disabled with "sc config" and get their old start type back when enabled again; they cannot be deleted here.
+- "Select all" and "Select none" buttons on every page with a list. In Duplicate Files, "Select all" ticks every copy except the oldest one of each group.
+- File Shredder: choose the method: Quick (1 random pass, recommended), Zeros (1 pass), DoD 5220.22-M (3 passes), DoD 5220.22-M ECE (7 passes) or Gutmann (35 passes), each with a short explanation.
+- Disk Cleaner: the total no longer counts a file twice when two items find it (memory dumps inside error reports were counted in both).
+- Numbers follow the app's language (1,655 in English, 1.655 in Greek) instead of Windows' region.
+- File Encrypter works on the selected files (or all files when none is selected), and says when the original files were kept.
+- Startup Manager shows the real error when Windows refuses a change, instead of reporting success.
+
 ## 1.1.3
 
 - File Shredder: a shortcut-like file link (symbolic link) is now only removed; before, its target file would have been overwritten too.

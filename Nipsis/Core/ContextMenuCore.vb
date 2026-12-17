@@ -57,7 +57,7 @@ Public Module ContextMenuCore
     End Function
 
     ''' <summary>Resolves "@shell32.dll,-8506" style names; other text is returned as is.</summary>
-    Private Function ResolveText(s As String) As String
+    Friend Function ResolveText(s As String) As String
         If String.IsNullOrEmpty(s) OrElse Not s.StartsWith("@") Then Return s
         Try
             Dim sb As New StringBuilder(512)

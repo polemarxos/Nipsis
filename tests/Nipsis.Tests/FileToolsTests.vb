@@ -9,7 +9,7 @@ Public Class FileToolsTests
             Dim f = d.File("secret.txt", New String("x"c, 5000))
             d.File("dir/a.txt", "a")
             d.File("dir/sub/b.txt", "b")
-            Dim res = ShredderCore.ShredPaths({f, Path.Combine(d.Path, "dir")}, 3)
+            Dim res = ShredderCore.ShredPaths({f, Path.Combine(d.Path, "dir")}, ShredMethod.DoD3)
             Assert.Equal(3, res.Files)
             Assert.Empty(res.Failed)
             Assert.False(File.Exists(f))
@@ -24,10 +24,27 @@ Public Class FileToolsTests
             Dim target = d.File("keep/important.txt", "do not touch")
             Dim link = Path.Combine(d.Path, "link.txt")
             File.CreateSymbolicLink(link, target)
-            ShredderCore.ShredPaths({link}, 1)
+            ShredderCore.ShredPaths({link}, ShredMethod.Quick)
             Assert.False(File.Exists(link))
             Assert.Equal("do not touch", File.ReadAllText(target))
         End Using
+    End Sub
+
+    <Fact>
+    Public Sub ShredMethodsHaveTheRightPasses()
+        Assert.Single(ShredderCore.Passes(ShredMethod.Quick))
+        Assert.Single(ShredderCore.Passes(ShredMethod.Zeros))
+        Assert.Equal(3, ShredderCore.Passes(ShredMethod.DoD3).Count)
+        Assert.Equal(7, ShredderCore.Passes(ShredMethod.DoD7).Count)
+        Assert.Equal(35, ShredderCore.Passes(ShredMethod.Gutmann).Count)
+        For Each m As ShredMethod In [Enum].GetValues(GetType(ShredMethod))
+            Using d As New TestDir()
+                Dim f = d.File("x.bin", New String("x"c, 70000))
+                Dim res = ShredderCore.ShredPaths({f}, m)
+                Assert.Equal(1, res.Files)
+                Assert.False(File.Exists(f))
+            End Using
+        Next
     End Sub
 
     <Fact>

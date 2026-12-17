@@ -105,6 +105,24 @@ Public Class CleanerTests
     End Sub
 
     <Fact>
+    Public Sub ScanKeepsEveryFileSize()
+        Using d As New TestDir()
+            d.File("T/a.bin", "123")
+            d.File("T/b.bin", "12345")
+            Dim scan = CleanerCore.Scan(New CleanTarget With {.Id = "t", .Name = "t", .Folders = {Path.Combine(d.Path, "T")}.ToList()})
+            Assert.Equal(scan.Files.Count, scan.Sizes.Count)
+            Assert.Equal(8L, scan.Sizes.Sum())
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub DumpsAreNotCountedTwice()
+        ' the WER folders belong to "Error reports"; "Memory dumps" must not list them again
+        Dim dumps = CleanerCore.DefaultTargets().First(Function(x) x.Id = "dumps")
+        Assert.DoesNotContain(dumps.Folders, Function(f) f.Contains("\WER"))
+    End Sub
+
+    <Fact>
     Public Sub UvKeepsItsPythonsAndTools()
         Dim uv = CleanerCore.DefaultTargets().First(Function(x) x.Id = "uv")
         Assert.Single(uv.Folders)

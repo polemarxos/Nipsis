@@ -4,8 +4,25 @@ Imports System.IO
 Imports System.Text.RegularExpressions
 Imports Microsoft.Win32
 
-''' <summary>A program Windows starts at sign-in (Run key or Startup folder).</summary>
+Public Enum StartupKind
+    Program = 0
+    Task = 1
+    Service = 2
+End Enum
+
+''' <summary>Something Windows starts by itself: a program (Run key or Startup folder), a scheduled task or a service.</summary>
 Public Class StartupItem
+    Public Property Kind As StartupKind = StartupKind.Program
+    ''' <summary>Made by Microsoft (hidden unless asked for).</summary>
+    Public Property IsMicrosoft As Boolean
+    ''' <summary>Scheduled tasks: the full task path, e.g. "\Vendor\Updater".</summary>
+    Public Property TaskPath As String = ""
+    ''' <summary>Services: the service's short name.</summary>
+    Public Property ServiceName As String = ""
+    ''' <summary>Services: "auto", "delayed-auto" or "disabled".</summary>
+    Public Property StartType As String = ""
+    ''' <summary>Services: a DLL that holds the service's code (shared svchost services), used for the publisher.</summary>
+    Public Property ServiceDll As String = ""
     Public Property Name As String = ""
     Public Property Command As String = ""
     Public Property ExePath As String = ""
@@ -29,7 +46,7 @@ End Class
 ''' Reads and switches startup programs exactly like Task Manager's Startup tab does (the StartupApproved keys), so
 ''' a disabled program can always be enabled again, here or in Task Manager.
 ''' </summary>
-Public Module StartupCore
+Partial Public Module StartupCore
 
     Private Const RunKey As String = "Software\Microsoft\Windows\CurrentVersion\Run"
     Private Const RunKey32 As String = "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
@@ -79,8 +96,11 @@ Public Module StartupCore
         ReadRun(Registry.LocalMachine, RunKey32, Approved & "Run32", "Registry (all users, 32-bit)", True, l)
         ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Startup folder (this user)", False, l)
         ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "Startup folder (all users)", True, l)
+        ReadTasks(l)
+        ReadServices(l)
         For Each it In l
             Fill(it)
+            it.IsMicrosoft = it.IsMicrosoft OrElse it.Publisher.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)
         Next
         Return l
     End Function
@@ -142,9 +162,14 @@ Public Module StartupCore
     End Sub
 
     Private Sub Fill(it As StartupItem)
-        it.ExePath = ParseCommandPath(it.Command)
+        it.ExePath = ParseCommandPath(it.Command.Replace("\??\", ""))
         Try
             Dim p As String = it.ExePath
+            ' shared services all run in svchost.exe: their own DLL says who made them
+            If it.ServiceDll <> "" AndAlso Path.GetFileName(p).Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) Then p = it.ServiceDll
+            If p.StartsWith("\SystemRoot\", StringComparison.OrdinalIgnoreCase) Then
+                p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), p.Substring(12))
+            End If
             If p <> "" AndAlso Not Path.IsPathRooted(p) Then
                 Dim sys As String = Path.Combine(Environment.SystemDirectory, p)
                 If File.Exists(sys) Then
@@ -170,6 +195,13 @@ Public Module StartupCore
 
     ''' <summary>Switches an item on or off (only the StartupApproved value changes; the entry itself stays).</summary>
     Public Sub SetEnabled(it As StartupItem, enabled As Boolean)
+        If it.Kind = StartupKind.Task Then
+            SetTaskEnabled(it, enabled)
+            Return
+        ElseIf it.Kind = StartupKind.Service Then
+            SetServiceEnabled(it, enabled)
+            Return
+        End If
         Using k = Hive(it.AllUsers).CreateSubKey(it.ApprovedSubkey, True)
             k.SetValue(it.ValueName, MakeApprovedValue(enabled), RegistryValueKind.Binary)
         End Using
@@ -179,6 +211,11 @@ Public Module StartupCore
 
     ''' <summary>Removes the entry for good (Run value or the file in the Startup folder) and its on/off switch.</summary>
     Public Sub Delete(it As StartupItem)
+        If it.Kind = StartupKind.Service Then Throw New InvalidOperationException(Lang.Tr("Services cannot be deleted here, only disabled."))
+        If it.Kind = StartupKind.Task Then
+            DeleteTask(it)
+            Return
+        End If
         If it.IsFolderItem Then
             Dim f As String = Path.Combine(it.Location, it.ValueName)
             If File.Exists(f) Then File.Delete(f)

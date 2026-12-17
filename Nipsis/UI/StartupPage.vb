@@ -2,7 +2,11 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Windows.Forms
 
-''' <summary>Startup Manager: programs that start with Windows, switched on/off like in Task Manager.</summary>
+''' <summary>
+''' Startup Manager: programs, scheduled tasks and services that start with Windows, switched on/off in ways that
+''' can always be undone (programs like Task Manager does it, tasks like Task Scheduler, services with their old
+''' start type remembered).
+''' </summary>
 Public Class StartupPage
     Inherits ToolPage
 
@@ -10,10 +14,12 @@ Public Class StartupPage
     Private ReadOnly _enable As FlatButton
     Private ReadOnly _disable As FlatButton
     Private ReadOnly _delete As FlatButton
+    Private ReadOnly _hideMs As New CheckBox With {.AutoSize = True, .Margin = New Padding(6, 8, 8, 0)}
+    Private _all As List(Of StartupItem)
     Private _loaded As Boolean
 
     Public Sub New()
-        MyBase.New(Lang.Tr("Startup Manager"), Lang.Tr("Programs that start when you sign in. Disabling one is safe and can be undone at any time (here or in Task Manager)."), ChrW(&HE7E8))
+        MyBase.New(Lang.Tr("Startup Manager"), Lang.Tr("Programs, scheduled tasks and services that start with Windows. Disabling one is safe and can be undone at any time."), ChrW(&HE7E8))
         _enable = AddButton(Lang.Tr("Enable"), ButtonKind.Neutral, ChrW(&HE73E), Sub() Switch(True))
         _disable = AddButton(Lang.Tr("Disable"), ButtonKind.Primary, ChrW(&HE71A), Sub() Switch(False))
         _delete = AddButton(Lang.Tr("Delete"), ButtonKind.Danger, ChrW(&HE74D), AddressOf DeleteSelected)
@@ -22,7 +28,16 @@ Public Class StartupPage
                                                                                     If it IsNot Nothing Then OpenInExplorer(If(it.ExePath <> "", it.ExePath, it.Location))
                                                                                 End Sub)
         AddButton(Lang.Tr("Refresh"), ButtonKind.Neutral, ChrW(&HE72C), AddressOf LoadList)
-        _list = MakeList("Program|220", "Publisher|170", "Status|100", "Started from|190", "Command|420")
+        AddSelectButtons(Function() _list)
+        _hideMs.Text = Lang.Tr("Hide Microsoft entries")
+        _hideMs.Checked = AppSettings.Current.StartupHideMicrosoft
+        Toolbar.Controls.Add(_hideMs)
+        AddHandler _hideMs.CheckedChanged, Sub()
+                                               AppSettings.Current.StartupHideMicrosoft = _hideMs.Checked
+                                               AppSettings.Current.Save()
+                                               Fill()
+                                           End Sub
+        _list = MakeList("Name|240", "Publisher|170", "Status|130", "Started from|200", "Command|420")
         _list.MultiSelect = True
         AddHandler _list.SelectedIndexChanged, Sub() UpdateButtons()
         Body.Controls.Add(Framed(_list))
@@ -34,25 +49,42 @@ Public Class StartupPage
     End Sub
 
     Private Function Selected() As List(Of StartupItem)
-        Return _list.SelectedItems.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, StartupItem)).ToList()
+        Return _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing).Select(Function(i) DirectCast(i.Tag, StartupItem)).ToList()
     End Function
 
     Private Sub UpdateButtons()
+        If IsBusy Then Return
         Dim sel = Selected()
         _enable.Enabled = sel.Any(Function(s) Not s.Enabled)
         _disable.Enabled = sel.Any(Function(s) s.Enabled)
-        _delete.Enabled = sel.Count > 0
+        _delete.Enabled = sel.Any(Function(s) s.Kind <> StartupKind.Service)
     End Sub
 
     Private Async Sub LoadList()
         _loaded = True
         Dim items As List(Of StartupItem) = Nothing
-        Dim ok = Await RunAsync(Sub(ct) items = StartupCore.LoadAll(), Lang.Tr("Reading startup programs..."))
+        Dim ok = Await RunAsync(Sub(ct) items = StartupCore.LoadAll(), Lang.Tr("Reading startup programs, tasks and services..."))
         If Not ok Then Return
+        _all = items
+        Fill()
+    End Sub
+
+    Private Sub Fill()
+        If _all Is Nothing Then Return
         _list.BeginUpdate()
         _list.Items.Clear()
-        For Each s In items.OrderBy(Function(x) x.Name, StringComparer.CurrentCultureIgnoreCase)
-            Dim it As New ListViewItem(s.Name) With {.Tag = s}
+        _list.Groups.Clear()
+        Dim groups As New Dictionary(Of StartupKind, ListViewGroup) From {
+            {StartupKind.Program, New ListViewGroup(Lang.Tr("Programs"))},
+            {StartupKind.Task, New ListViewGroup(Lang.Tr("Scheduled tasks"))},
+            {StartupKind.Service, New ListViewGroup(Lang.Tr("Services"))}}
+        For Each g In groups.Values
+            _list.Groups.Add(g)
+        Next
+        Dim shown = _all.Where(Function(x) Not (_hideMs.Checked AndAlso x.IsMicrosoft)).
+                         OrderBy(Function(x) x.Kind).ThenBy(Function(x) x.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
+        For Each s In shown
+            Dim it As New ListViewItem(s.Name, groups(s.Kind)) With {.Tag = s}
             it.SubItems.Add(s.Publisher)
             it.SubItems.Add("")
             it.SubItems.Add(Lang.Tr(s.Source))
@@ -61,8 +93,10 @@ Public Class StartupPage
             _list.Items.Add(it)
         Next
         _list.EndUpdate()
-        Dim on_ As Integer = items.Where(Function(x) x.Enabled).Count()
-        SetStatus(Lang.Tr("{0} startup program(s), {1} enabled.", items.Count, on_))
+        Dim hidden As Integer = _all.Count - shown.Count
+        Dim msg As String = Lang.Tr("{0} shown, {1} enabled.", shown.Count, shown.Where(Function(x) x.Enabled).Count())
+        If hidden > 0 Then msg &= " " & Lang.Tr("{0} Microsoft entries hidden.", hidden)
+        SetStatus(msg)
         UpdateButtons()
     End Sub
 
@@ -71,40 +105,67 @@ Public Class StartupPage
         If s.FileMissing Then
             it.SubItems(2).Text = Lang.Tr("File missing")
             it.ForeColor = UiTheme.Warn
+            Return
+        End If
+        If s.Kind = StartupKind.Service Then
+            Select Case s.StartType
+                Case "auto" : it.SubItems(2).Text = Lang.Tr("Automatic")
+                Case "delayed-auto" : it.SubItems(2).Text = Lang.Tr("Automatic (delayed)")
+                Case "demand" : it.SubItems(2).Text = Lang.Tr("Manual")
+                Case Else : it.SubItems(2).Text = Lang.Tr("Disabled")
+            End Select
         Else
             it.SubItems(2).Text = If(s.Enabled, Lang.Tr("Enabled"), Lang.Tr("Disabled"))
-            it.ForeColor = If(s.Enabled, UiTheme.Text, UiTheme.SubText)
         End If
+        it.ForeColor = If(s.Enabled, UiTheme.Text, UiTheme.SubText)
     End Sub
 
     Private Sub Switch(enabled As Boolean)
-        For Each it As ListViewItem In _list.SelectedItems
+        Dim rows = _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing).ToList()
+        If rows.Count = 0 Then Return
+        If Not enabled AndAlso rows.Any(Function(r) DirectCast(r.Tag, StartupItem).IsMicrosoft AndAlso DirectCast(r.Tag, StartupItem).Kind <> StartupKind.Program) Then
+            If Not Confirm(Lang.Tr("Some of these are parts of Windows. Disabling them can stop Windows features from working. Continue?"), True) Then Return
+        End If
+        Dim errors As New List(Of String)
+        Dim changed As Integer = 0
+        For Each it In rows
             Dim s = DirectCast(it.Tag, StartupItem)
             If s.Enabled = enabled Then Continue For
             Try
                 StartupCore.SetEnabled(s, enabled)
                 ShowState(it)
+                changed += 1
             Catch ex As Exception
-                SetStatus(ex.Message, UiTheme.Danger)
+                errors.Add(s.Name & ": " & ex.Message)
                 Log.Write("Could not switch " & s.Name, ex)
             End Try
         Next
         UpdateButtons()
-        SetStatus(If(enabled, Lang.Tr("Enabled. It starts with Windows again from the next sign-in."), Lang.Tr("Disabled. It no longer starts with Windows from the next sign-in.")), UiTheme.Good)
+        If errors.Count > 0 Then
+            SetStatus(String.Join("  ", errors), UiTheme.Danger)
+        ElseIf changed > 0 Then
+            SetStatus(If(enabled, Lang.Tr("Enabled. It starts with Windows again from the next start."), Lang.Tr("Disabled. It no longer starts with Windows from the next start.")), UiTheme.Good)
+        End If
     End Sub
 
     Private Sub DeleteSelected()
-        Dim items = _list.SelectedItems.Cast(Of ListViewItem)().ToList()
-        If items.Count = 0 Then Return
-        If Not Confirm(Lang.Tr("Delete {0} startup entry(ies) for good? Disabling is safer and can be undone.", items.Count), True) Then Return
-        For Each it In items
+        Dim rows = _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing AndAlso DirectCast(i.Tag, StartupItem).Kind <> StartupKind.Service).ToList()
+        If rows.Count = 0 Then Return
+        Dim msg As String = Lang.Tr("Delete {0} startup entry(ies) for good? Disabling is safer and can be undone.", rows.Count)
+        If rows.Any(Function(r) DirectCast(r.Tag, StartupItem).IsMicrosoft) Then msg &= Environment.NewLine & Environment.NewLine & Lang.Tr("Some of these are parts of Windows. Disabling them can stop Windows features from working. Continue?")
+        If Not Confirm(msg, True) Then Return
+        Dim errors As New List(Of String)
+        For Each it In rows
+            Dim s = DirectCast(it.Tag, StartupItem)
             Try
-                StartupCore.Delete(DirectCast(it.Tag, StartupItem))
+                StartupCore.Delete(s)
+                _all.Remove(s)
                 _list.Items.Remove(it)
             Catch ex As Exception
-                SetStatus(ex.Message, UiTheme.Danger)
+                errors.Add(s.Name & ": " & ex.Message)
             End Try
         Next
+        If errors.Count > 0 Then SetStatus(String.Join("  ", errors), UiTheme.Danger)
         UpdateButtons()
     End Sub
 End Class

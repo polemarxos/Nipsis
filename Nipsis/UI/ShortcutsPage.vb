@@ -16,6 +16,7 @@ Public Class ShortcutsPage
         AddButton(Lang.Tr("Scan"), ButtonKind.Primary, ChrW(&HE721), AddressOf Scan)
         _delete = AddButton(Lang.Tr("Remove ticked"), ButtonKind.Danger, ChrW(&HE74D), AddressOf RemoveTicked)
         _delete.Enabled = False
+        AddSelectButtons(Function() _list)
         AddButton(Lang.Tr("Open location"), ButtonKind.Neutral, ChrW(&HE838), Sub()
                                                                                If _list.SelectedItems.Count > 0 Then OpenInExplorer(DirectCast(_list.SelectedItems(0).Tag, BrokenShortcut).LinkPath)
                                                                            End Sub)

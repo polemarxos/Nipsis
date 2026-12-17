@@ -5,7 +5,7 @@
 # Nipsis
 
 **Nipsis** (Νίψις, "washing") is a free, open-source PC cleaning and care app for Windows 10 and 11, in Greek and English.
-It brings ten everyday maintenance tools together in one window, in the spirit of Glary Utilities, with the
+It brings ten everyday maintenance tools together in one window (every list has Select all / Select none), in the spirit of Glary Utilities, with the
 emphasis on doing nothing risky: every change can be undone or goes to the Recycle Bin, unless you clearly ask for
 permanent deletion.
 
@@ -15,10 +15,10 @@ permanent deletion.
 |---|---|---|
 | Clean up | **Disk Cleaner** | Temporary files (only older than a day), thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (*.dmp), shader caches, the Recycle Bin, NVIDIA app update downloads (ota-artifacts), developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart) and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox. You can add your own folders and files too (system and main personal folders are refused). History, passwords and cookies are never touched; a browser has to be closed before its cache is cleaned. |
 | Clean up | **Shortcuts Fixer** | Finds shortcuts on the desktop, in the Start menu and in Quick Launch whose program or file no longer exists. Folder names in any language (e.g. Greek) are read correctly; shortcuts to network places, USB sticks and installer shortcuts are never reported. Removed shortcuts go to the Recycle Bin. |
-| Speed up | **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders). Enable/disable works exactly like Task Manager's Startup tab, so it can always be undone there too. Shows the publisher and flags entries whose file is missing. |
+| Speed up | **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch exactly like in Task Manager, tasks like in Task Scheduler, services with their old start type remembered, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. Shows the publisher and flags entries whose file is missing. |
 | Speed up | **Context Menu Manager** | Right-click menu entries of files, folders, folder background and drives. Commands are hidden with `LegacyDisable`, shell extensions through Windows' "Blocked" list; nothing is deleted. Windows' own entries are hidden unless you ask for them. |
 | Speed up | **Software Update** | Lists newer versions of your installed programs through **winget** and installs them quietly, one by one or all at once. Works on English and translated (e.g. Greek) Windows. |
-| Privacy | **File Shredder** | Overwrites files (1–7 passes), renames them randomly, cuts them to zero length and deletes them. Links are only removed, never written through. Drive roots, Windows, Program Files and the main personal folders are refused. |
+| Privacy | **File Shredder** | Overwrites files with the method you choose (Quick 1 pass, Zeros, DoD 5220.22-M 3 passes, DoD ECE 7 passes, Gutmann 35 passes), renames them randomly, cuts them to zero length and deletes them. Links are only removed, never written through. Drive roots, Windows, Program Files and the main personal folders are refused. |
 | Privacy | **File Encrypter** | AES-256-GCM with a password (PBKDF2-SHA256, 600,000 rounds). Each 1 MB piece is authenticated, so a wrong password or a changed/cut file is always detected. Encrypted files end in `.nipsis` and keep their original name inside. Optional shredding of the originals. |
 | Files | **Disk Space Analyzer** | Folder tree with sizes and percentages, the 200 largest files and space per file type, for a whole drive or any folder. |
 | Files | **Duplicate Files Finder** | Files with exactly the same content (size, then the first 64 KB, then SHA-256 of the whole file). The oldest copy of each group stays; the others go to the Recycle Bin. |

@@ -24,6 +24,7 @@ Public Class CleanerPage
         AddButton(Lang.Tr("Add file"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddFile)
         _remove = AddButton(Lang.Tr("Remove from list"), ButtonKind.Neutral, ChrW(&HE711), AddressOf RemoveCustom)
         _remove.Enabled = False
+        AddSelectButtons(Function() _list)
 
         _list = MakeList("Item|300", "Size|110|r", "Details|520")
         _list.CheckBoxes = True
@@ -60,7 +61,7 @@ Public Class CleanerPage
             Dim r As CleanScanResult = Nothing
             If _scans.TryGetValue(t.Id, r) Then
                 it.SubItems.Add(If(r.SkipReason <> "", "-", Fmt.Bytes(r.Bytes)))
-                it.SubItems.Add(If(r.SkipReason <> "", r.SkipReason, Lang.Tr("{0} files", r.Files.Count.ToString("N0"))))
+                it.SubItems.Add(If(r.SkipReason <> "", r.SkipReason, Lang.Tr("{0} files", Fmt.Number(r.Files.Count))))
             Else
                 it.SubItems.Add("")
                 it.SubItems.Add(Lang.Tr(t.Description))
@@ -130,8 +131,28 @@ Public Class CleanerPage
     ''' looked at: while Windows builds the list it reports each tick before all rows exist, so going through the
     ''' whole list here could meet rows that are not there yet.
     ''' </summary>
+    Private _bulk As Boolean
+
+    Protected Overrides Sub OnBulkCheckStart()
+        _bulk = True
+    End Sub
+
+    ''' <summary>After Select all/none: save all ticks once (not once per row) and update the total.</summary>
+    Protected Overrides Sub OnBulkCheckEnd()
+        _bulk = False
+        Dim s = AppSettings.Current
+        For Each it In Rows()
+            Dim t = DirectCast(it.Tag, CleanTarget)
+            s.CleanerUnchecked.Remove(t.Id)
+            s.CleanerUnchecked.Remove("+" & t.Id)
+            If it.Checked <> t.CheckedByDefault Then s.CleanerUnchecked.Add(If(it.Checked, "+" & t.Id, t.Id))
+        Next
+        s.Save()
+        UpdateTotal()
+    End Sub
+
     Private Sub OnChecked(sender As Object, e As ItemCheckedEventArgs)
-        If _filling Then Return
+        If _filling OrElse _bulk Then Return
         Dim t = TryCast(e.Item?.Tag, CleanTarget)
         If t Is Nothing Then Return
         Dim s = AppSettings.Current
@@ -158,10 +179,19 @@ Public Class CleanerPage
 
     Private Sub UpdateTotal()
         If _scans.Count = 0 Then Return
+        ' a file found by two items (e.g. a folder you added inside Temp) is counted once
         Dim total As Long = 0
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each it In Rows()
             Dim r As CleanScanResult = Nothing
-            If it.Checked AndAlso _scans.TryGetValue(DirectCast(it.Tag, CleanTarget).Id, r) Then total += r.Bytes
+            If Not it.Checked OrElse Not _scans.TryGetValue(DirectCast(it.Tag, CleanTarget).Id, r) Then Continue For
+            If r.Target.IsRecycleBin Then
+                total += r.Bytes
+                Continue For
+            End If
+            For i As Integer = 0 To r.Files.Count - 1
+                If seen.Add(r.Files(i)) Then total += r.Sizes(i)
+            Next
         Next
         _clean.Enabled = total > 0
         SetStatus(Lang.Tr("{0} can be freed from the ticked items.", Fmt.Bytes(total)), UiTheme.Accent)
@@ -189,7 +219,7 @@ Public Class CleanerPage
                     it.ForeColor = UiTheme.Warn
                 Else
                     it.SubItems(1).Text = Fmt.Bytes(r.Bytes)
-                    it.SubItems(2).Text = If(t.IsRecycleBin, Lang.Tr(t.Description), Lang.Tr("{0} files", r.Files.Count.ToString("N0")))
+                    it.SubItems(2).Text = If(t.IsRecycleBin, Lang.Tr(t.Description), Lang.Tr("{0} files", Fmt.Number(r.Files.Count)))
                     it.ForeColor = If(r.Bytes > 0, UiTheme.Text, UiTheme.SubText)
                 End If
             End If
