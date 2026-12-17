@@ -61,9 +61,16 @@ Public Module ShredderCore
     End Sub
 
     Private Sub ShredOne(file As String, passes As Integer, res As ShredResult, progress As Action(Of String), ct As CancellationToken)
+        ct.ThrowIfCancellationRequested()          ' Stop is honoured between files, never in the middle of one
         progress?.Invoke(file)
         Try
             Dim fi As New FileInfo(file)
+            If (fi.Attributes And FileAttributes.ReparsePoint) <> 0 Then
+                ' a symbolic link: writing into it would overwrite the file it points to. Only the link is removed.
+                fi.Delete()
+                res.Files += 1
+                Return
+            End If
             fi.Attributes = FileAttributes.Normal
             Dim length As Long = fi.Length
             If length > 0 Then
@@ -76,7 +83,6 @@ Public Module ShredderCore
                         fs.Position = 0
                         Dim left As Long = length
                         While left > 0
-                            ct.ThrowIfCancellationRequested()
                             Dim n As Integer = CInt(Math.Min(buf.Length, left))
                             If fill < 0 Then RandomNumberGenerator.Fill(buf.AsSpan(0, n))
                             fs.Write(buf, 0, n)

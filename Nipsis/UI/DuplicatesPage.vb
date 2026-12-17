@@ -77,7 +77,10 @@ Public Class DuplicatesPage
         End Using
     End Sub
 
+    Private _filling As Boolean
+
     Private Sub UpdateDeleteButton()
+        If _filling Then Return            ' filling thousands of ticked rows would recount the list for every row
         Dim n As Integer = _list.CheckedItems.Count
         _delete.Enabled = n > 0 AndAlso Not IsBusy
         If n > 0 Then
@@ -102,6 +105,7 @@ Public Class DuplicatesPage
                                                                                   End Sub, ct)
                                 End Sub, Lang.Tr("Listing files..."))
         If Not ok Then Return
+        _filling = True
         _list.BeginUpdate()
         _list.Items.Clear()
         _list.Groups.Clear()
@@ -122,6 +126,7 @@ Public Class DuplicatesPage
             Next
         Next
         _list.EndUpdate()
+        _filling = False
         If groups.Count = 0 Then
             SetStatus(Lang.Tr("No duplicate files found."), UiTheme.Good)
         Else

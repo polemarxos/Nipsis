@@ -18,6 +18,19 @@ Public Class FileToolsTests
     End Sub
 
     <Fact>
+    Public Sub ShredderNeverWritesThroughALink()
+        If OperatingSystem.IsWindows() Then Return     ' creating links needs extra rights on Windows
+        Using d As New TestDir()
+            Dim target = d.File("keep/important.txt", "do not touch")
+            Dim link = Path.Combine(d.Path, "link.txt")
+            File.CreateSymbolicLink(link, target)
+            ShredderCore.ShredPaths({link}, 1)
+            Assert.False(File.Exists(link))
+            Assert.Equal("do not touch", File.ReadAllText(target))
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub DiskSpaceAddsUp()
         Using d As New TestDir()
             d.File("a/big.bin", New String("x"c, 3000))

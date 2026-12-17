@@ -283,6 +283,7 @@ Partial Public Module Lang
         {"{0} is a system or personal main folder, so it cannot be emptied by the cleaner.", "Το {0} είναι φάκελος συστήματος ή κύριος προσωπικός φάκελος, οπότε δεν μπορεί να αδειάσει από τον καθαρισμό."},
         {"Added. Press Analyze to see their size.", "Προστέθηκαν. Πατήστε Ανάλυση για να δείτε το μέγεθός τους."},
         {"These folders and files of yours are emptied for good:", "Αυτοί οι φάκελοι και τα αρχεία σας θα αδειάσουν οριστικά:"},
-        {"Details were saved in {0}", "Οι λεπτομέρειες αποθηκεύτηκαν στο {0}"}
+        {"Details were saved in {0}", "Οι λεπτομέρειες αποθηκεύτηκαν στο {0}"},
+        {"{0} file(s) encrypted, but these originals could not be shredded (in use?): {1}", "Κρυπτογραφήθηκαν {0} αρχεία, αλλά αυτά τα αρχικά δεν διαγράφηκαν οριστικά (σε χρήση;): {1}"}
     }
 End Module

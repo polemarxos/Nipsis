@@ -154,6 +154,7 @@ Public Class EncryptPage
         If Not Confirm(msg, shred) Then Return
         Dim password As String = _pass.Text
         Dim made As New List(Of String)
+        Dim notShredded As New List(Of String)
         Dim ok = Await RunAsync(Sub(ct)
                                     Dim n As Integer = 0
                                     For Each f In files
@@ -162,13 +163,21 @@ Public Class EncryptPage
                                         Dim dest As String = EncryptCore.UniquePath(f & EncryptCore.Extension)
                                         EncryptCore.EncryptFile(f, dest, password, Sub(pc) SetProgress(pc), ct)
                                         made.Add(dest)
-                                        If shred Then ShredderCore.ShredPaths({f}, AppSettings.Current.ShredPasses)
+                                        If shred Then
+                                            Dim sr = ShredderCore.ShredPaths({f}, AppSettings.Current.ShredPasses)
+                                            notShredded.AddRange(sr.Failed)
+                                        End If
                                     Next
                                 End Sub, Lang.Tr("Encrypting..."))
         Refresh(made)
         If ok Then
             Log.Write("Encrypted " & made.Count & " file(s)")
-            SetStatus(Lang.Tr("{0} file(s) encrypted (.nipsis).", made.Count), UiTheme.Good)
+            If notShredded.Count = 0 Then
+                SetStatus(Lang.Tr("{0} file(s) encrypted (.nipsis).", made.Count), UiTheme.Good)
+            Else
+                SetStatus(Lang.Tr("{0} file(s) encrypted, but these originals could not be shredded (in use?): {1}", made.Count,
+                                  String.Join(", ", notShredded.Select(Function(x) IO.Path.GetFileName(x)))), UiTheme.Warn)
+            End If
             _pass.Clear()
             _pass2.Clear()
         End If

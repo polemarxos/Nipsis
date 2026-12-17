@@ -76,10 +76,15 @@ Public Class DiskSpacePage
     Private Sub FillDrives()
         _drive.Items.Clear()
         For Each d In DiskSpaceCore.Drives()
-            Dim label As String = d.Name.TrimEnd("\"c)
-            If d.VolumeLabel <> "" Then label &= " " & d.VolumeLabel
-            label &= "  -  " & Lang.Tr("{0} free of {1}", Fmt.Bytes(d.AvailableFreeSpace), Fmt.Bytes(d.TotalSize))
-            _drive.Items.Add(New KeyValuePair(Of String, String)(d.RootDirectory.FullName, label))
+            ' a USB stick or card reader can disappear between listing and reading it: skip it then
+            Try
+                Dim label As String = d.Name.TrimEnd("\"c)
+                If d.VolumeLabel <> "" Then label &= " " & d.VolumeLabel
+                label &= "  -  " & Lang.Tr("{0} free of {1}", Fmt.Bytes(d.AvailableFreeSpace), Fmt.Bytes(d.TotalSize))
+                _drive.Items.Add(New KeyValuePair(Of String, String)(d.RootDirectory.FullName, label))
+            Catch ex As Exception
+                Log.Write("Skipped drive " & d.Name, ex)
+            End Try
         Next
         _drive.DisplayMember = "Value"
         If _drive.Items.Count > 0 Then _drive.SelectedIndex = 0

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.3
+
+- File Shredder: a shortcut-like file link (symbolic link) is now only removed; before, its target file would have been overwritten too.
+- File Shredder: Stop now waits for the current file to finish, so a file is never left half overwritten.
+- File Encrypter: tells you when an original could not be shredded after encrypting (e.g. still open in another program).
+- Buttons that were greyed out (nothing to clean, nothing ticked) stay greyed out after a job ends or fails.
+- An unexpected error is shown once instead of in a long row of messages.
+- Opening Nipsis while it is already open brings the open window to the front.
+- Duplicate Files Finder fills long result lists much faster.
+- Disk Space Analyzer no longer fails to open when a USB drive is removed at the wrong moment.
+
 ## 1.1.2
 
 - Fixed: Disk Cleaner showed "Object reference not set to an instance of an object" at start and when ticking items. While Windows builds the list it reports each tick before all rows exist; Nipsis now only looks at the item that changed.

@@ -9,7 +9,10 @@ Public Module Program
         ' one copy at a time (the installer also uses this name to ask you to close Nipsis first)
         Dim created As Boolean
         Using m As New Mutex(True, "Nipsis_SingleInstance", created)
-            If Not created Then Return
+            If Not created Then
+                ShowRunningCopy()
+                Return
+            End If
             AddHandler Application.ThreadException, Sub(s, e) Fatal(e.Exception)
             AddHandler AppDomain.CurrentDomain.UnhandledException, Sub(s, e) Fatal(TryCast(e.ExceptionObject, Exception))
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
@@ -28,8 +31,43 @@ Public Module Program
         End Using
     End Sub
 
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Function ShowWindow(hWnd As IntPtr, nCmdShow As Integer) As Boolean
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Function SetForegroundWindow(hWnd As IntPtr) As Boolean
+    End Function
+
+    ''' <summary>Nipsis is already open: bring its window to the front instead of doing nothing.</summary>
+    Private Sub ShowRunningCopy()
+        Try
+            Dim me_ = Diagnostics.Process.GetCurrentProcess()
+            For Each p In Diagnostics.Process.GetProcessesByName(me_.ProcessName)
+                If p.Id <> me_.Id AndAlso p.MainWindowHandle <> IntPtr.Zero Then
+                    ShowWindow(p.MainWindowHandle, 9)        ' SW_RESTORE
+                    SetForegroundWindow(p.MainWindowHandle)
+                    Exit For
+                End If
+            Next
+        Catch
+        End Try
+    End Sub
+
+    Private _showingError As Boolean
+    Private _lastError As String = ""
+    Private _lastErrorTime As DateTime
+
+    ''' <summary>
+    ''' Logs an unexpected error and tells the user, but never piles up message boxes: while one is open, or when the
+    ''' same error repeats within 30 seconds, it is only logged.
+    ''' </summary>
     Private Sub Fatal(ex As Exception)
         Log.Write("Unexpected error", ex, True)
+        Dim key As String = If(ex?.GetType().FullName, "") & "|" & If(ex?.Message, "") & "|" & If(ex?.StackTrace, "")
+        If _showingError OrElse (key = _lastError AndAlso (DateTime.UtcNow - _lastErrorTime).TotalSeconds < 30) Then Return
+        _lastError = key
+        _lastErrorTime = DateTime.UtcNow
+        _showingError = True
         Try
             Dim where As String = ""
             If ex IsNot Nothing AndAlso ex.StackTrace IsNot Nothing Then
@@ -40,6 +78,8 @@ Public Module Program
             text &= Environment.NewLine & Environment.NewLine & Lang.Tr("Details were saved in {0}", IO.Path.Combine(AppSettings.DataFolder(), "app.log"))
             MessageBox.Show(text, "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Catch
+        Finally
+            _showingError = False
         End Try
     End Sub
 End Module

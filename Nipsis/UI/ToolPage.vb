@@ -114,7 +114,11 @@ Public Class ToolPage
     Protected Async Function RunAsync(work As Action(Of CancellationToken), Optional startText As String = "") As Task(Of Boolean)
         If _cts IsNot Nothing Then Return False
         _cts = New CancellationTokenSource()
+        ' remember which controls were enabled, so a button that was greyed out (nothing to clean, nothing ticked...)
+        ' stays greyed out afterwards
+        Dim before As New Dictionary(Of Control, Boolean)
         For Each c In _busyControls
+            before(c) = c.Enabled
             c.Enabled = False
         Next
         _progress.Style = ProgressBarStyle.Marquee
@@ -138,7 +142,8 @@ Public Class ToolPage
             _progress.Visible = False
             _cancel.Visible = False
             For Each c In _busyControls
-                c.Enabled = True
+                Dim was As Boolean = True
+                If before.TryGetValue(c, was) Then c.Enabled = was Else c.Enabled = True
             Next
         End Try
         Return ok
