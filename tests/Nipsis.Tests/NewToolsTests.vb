@@ -95,6 +95,23 @@ Public Class DriveHealthTests
     End Sub
 
     <Fact>
+    Public Sub SamsungSataCountsOnlyRealErrors()
+        Dim s(511) As Byte
+        PutAttr(s, 0, 5, 100, 0)
+        PutAttr(s, 1, 187, 100, 8862)       ' counters of errors the drive handled itself
+        PutAttr(s, 2, 195, 200, 8862)
+        PutAttr(s, 3, 199, 100, 4)
+        PutAttr(s, 4, 190, 72, 28)          ' Samsung reports temperature as "airflow temperature"
+        PutAttr(s, 5, 177, 97, 40)
+        Dim d As New DriveHealth With {.Model = "Samsung SSD 870 EVO 1TB", .Media = "SSD", .Errors = 8862}
+        DriveHealthCore.ApplySmart(d, DriveHealthCore.ParseSmart(s))
+        Assert.Equal(0L, d.Errors)
+        Assert.Equal(28, d.TemperatureC)
+        Assert.Equal(97, d.LifeLeftPercent)
+        Assert.Empty(d.Notes)
+    End Sub
+
+    <Fact>
     Public Sub SataSmartAttributes()
         Dim s(511) As Byte
         PutAttr(s, 0, 9, 99, 12000)

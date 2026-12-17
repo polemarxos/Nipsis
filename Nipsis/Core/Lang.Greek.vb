@@ -105,7 +105,7 @@ Partial Public Module Lang
         {"Folder", "Φάκελος"},
         {"Share", "Ποσοστό"},
         {"Duplicate Files Finder", "Εύρεση διπλότυπων"},
-        {"Finds files with exactly the same content (checked byte by byte with SHA-256, not by name). The oldest copy in each group stays unticked; ticked copies go to the Recycle Bin.", "Βρίσκει αρχεία με ακριβώς το ίδιο περιεχόμενο (έλεγχος με SHA-256, όχι με το όνομα). Το παλαιότερο αντίγραφο κάθε ομάδας μένει χωρίς τικ· τα τσεκαρισμένα πάνε στον Κάδο Ανακύκλωσης."},
+        {"Finds files with exactly the same content (checked with SHA-256); Options can also match by name, size or date. The oldest copy in each group stays unticked; ticked copies go to the Recycle Bin.", "Βρίσκει αρχεία με ακριβώς το ίδιο περιεχόμενο (έλεγχος με SHA-256)· από τις Ρυθμίσεις μπορεί να συγκρίνει και όνομα, μέγεθος ή ημερομηνία. Το παλαιότερο αντίγραφο κάθε ομάδας μένει χωρίς τικ· τα τσεκαρισμένα πάνε στον Κάδο Ανακύκλωσης."},
         {"Add folder", "Προσθήκη φακέλου"},
         {"Remove folder", "Αφαίρεση φακέλου"},
         {"Smallest file:", "Ελάχιστο μέγεθος:"},
@@ -440,6 +440,10 @@ Partial Public Module Lang
         {"Programs and installers", "Προγράμματα και εγκαταστάτες"},
         {"this folder and its subfolders", "αυτός ο φάκελος και οι υποφάκελοί του"},
         {"only this folder", "μόνο αυτός ο φάκελος"},
-        {"only the subfolders", "μόνο οι υποφάκελοι"}
+        {"only the subfolders", "μόνο οι υποφάκελοι"},
+        {"Life left", "Υπόλοιπη ζωή"},
+        {"Running... {0} %", "Εκτελείται... {0} %"},
+        {"Running {0}... {1} %", "Εκτελείται: {0}... {1} %"},
+        {"The drive reports errors it could not correct. Keep a backup of your files.", "Ο δίσκος αναφέρει σφάλματα που δεν μπόρεσε να διορθώσει. Κρατήστε αντίγραφο ασφαλείας των αρχείων σας."}
     }
 End Module

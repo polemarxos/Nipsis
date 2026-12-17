@@ -88,4 +88,8 @@ Public Class UpdateDialog
             _later.Enabled = True
         End Try
     End Sub
+    Protected Overrides Sub OnLoad(e As EventArgs)
+        DialogLayout.ScaleForDpi(Me)
+        MyBase.OnLoad(e)
+    End Sub
 End Class

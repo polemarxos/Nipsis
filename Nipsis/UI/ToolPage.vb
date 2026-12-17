@@ -4,6 +4,7 @@ Imports System.Drawing
 Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 
 ''' <summary>
@@ -253,6 +254,107 @@ Public Class DoubleBufferedListView
         DoubleBuffered = True
         OwnerDraw = True
     End Sub
+    ' ---------- group titles ("Programs", "Browsers"...) ----------
+    ' Windows draws them in dark blue, unreadable on the dark background, and WinForms has no event for them,
+    ' so the list's own custom-draw message is caught here and the title is drawn in the theme's colours.
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure RECT
+        Public Left, Top, Right, Bottom As Integer
+    End Structure
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure NMCUSTOMDRAW
+        Public hwndFrom As IntPtr
+        Public idFrom As IntPtr
+        Public code As Integer
+        Public dwDrawStage As Integer
+        Public hdc As IntPtr
+        Public rc As RECT
+        Public dwItemSpec As IntPtr
+        Public uItemState As Integer
+        Public lItemlParam As IntPtr
+    End Structure
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure NMLVCUSTOMDRAW
+        Public nmcd As NMCUSTOMDRAW
+        Public clrText As Integer
+        Public clrTextBk As Integer
+        Public iSubItem As Integer
+        Public dwItemType As Integer
+    End Structure
+
+    <DllImport("user32.dll")>
+    Private Shared Function SendMessage(hWnd As IntPtr, msg As Integer, wParam As IntPtr, ByRef lParam As RECT) As IntPtr
+    End Function
+
+    Private Const WM_REFLECT_NOTIFY As Integer = &H204E
+    Private Const NM_CUSTOMDRAW As Integer = -12
+    Private Const CDDS_PREPAINT As Integer = 1
+    Private Const LVCDI_GROUP As Integer = 1
+    Private Const CDRF_SKIPDEFAULT As Integer = 4
+    Private Const LVM_GETGROUPRECT As Integer = &H1062
+    Private Const LVGGR_HEADER As Integer = 1
+    Private Shared ReadOnly GroupIdProperty As Reflection.PropertyInfo =
+        GetType(ListViewGroup).GetProperty("ID", Reflection.BindingFlags.Instance Or Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Public)
+    Private Shared _groupDrawFailed As Boolean
+    Private Shared ReadOnly GroupFont As New Font("Segoe UI Semibold", 9.75F)
+
+    Protected Overrides Sub WndProc(ByRef m As Message)
+        If m.Msg = WM_REFLECT_NOTIFY AndAlso ShowGroups AndAlso Groups.Count > 0 AndAlso Not _groupDrawFailed AndAlso GroupIdProperty IsNot Nothing Then
+            Try
+                Dim code As Integer = Marshal.ReadInt32(m.LParam, IntPtr.Size * 2)
+                If code = NM_CUSTOMDRAW Then
+                    Dim cd = Marshal.PtrToStructure(Of NMLVCUSTOMDRAW)(m.LParam)
+                    If cd.dwItemType = LVCDI_GROUP AndAlso cd.nmcd.dwDrawStage = CDDS_PREPAINT Then
+                        If DrawGroupTitle(cd.nmcd.hdc, CInt(cd.nmcd.dwItemSpec)) Then
+                            m.Result = New IntPtr(CDRF_SKIPDEFAULT)
+                            Return
+                        End If
+                    End If
+                End If
+            Catch ex As Exception
+                _groupDrawFailed = True                    ' never again: Windows then draws the titles itself
+                Log.Write("Drawing list group titles failed", ex)
+            End Try
+        End If
+        MyBase.WndProc(m)
+    End Sub
+
+    Private Function DrawGroupTitle(hdc As IntPtr, groupId As Integer) As Boolean
+        Dim group As ListViewGroup = Nothing
+        For Each g As ListViewGroup In Groups
+            If CInt(GroupIdProperty.GetValue(g)) = groupId Then
+                group = g
+                Exit For
+            End If
+        Next
+        If group Is Nothing OrElse hdc = IntPtr.Zero Then Return False
+        Dim rc As New RECT With {.Top = LVGGR_HEADER}
+        If SendMessage(Handle, LVM_GETGROUPRECT, New IntPtr(groupId), rc) = IntPtr.Zero Then Return False
+        Dim r As New Rectangle(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top)
+        If r.Width <= 0 OrElse r.Height <= 0 Then Return False
+        Using g = Graphics.FromHdc(hdc)
+            Using b As New SolidBrush(UiTheme.Surface)
+                g.FillRectangle(b, r)
+            End Using
+            Dim text As String = If(group.Header, "")
+            Dim tr As New Rectangle(r.X + 8, r.Y, r.Width - 16, r.Height)
+            TextRenderer.DrawText(g, text, GroupFont, tr, UiTheme.Accent, TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
+            ' a thin line after the title, like Explorer
+            Dim w As Integer = TextRenderer.MeasureText(g, text, GroupFont, tr.Size, TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix).Width
+            Dim lineX As Integer = tr.X + w + 8
+            If lineX < r.Right - 8 Then
+                Using p As New Pen(UiTheme.Border)
+                    Dim y As Integer = r.Y + r.Height \ 2
+                    g.DrawLine(p, lineX, y, r.Right - 8, y)
+                End Using
+            End If
+        End Using
+        Return True
+    End Function
+
     Protected Overrides Sub OnDrawColumnHeader(e As DrawListViewColumnHeaderEventArgs)
         Using b As New SolidBrush(UiTheme.Back), p As New Pen(UiTheme.Border)
             e.Graphics.FillRectangle(b, e.Bounds)
@@ -280,7 +382,8 @@ Public Class DoubleBufferedListView
             Next
             Dim last = Columns(Columns.Count - 1)
             If last.Tag Is Nothing Then last.Tag = last.Width          ' the width it was made with is its minimum
-            Dim want As Integer = Math.Max(CInt(last.Tag), ClientSize.Width - others)
+            ' fills the free width, and shrinks (down to 60 px) rather than causing a sideways scroll bar
+            Dim want As Integer = Math.Max(60, ClientSize.Width - others)
             If last.Width <> want Then last.Width = want
         Finally
             _filling = False

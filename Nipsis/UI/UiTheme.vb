@@ -152,9 +152,8 @@ Public Module UiTheme
                 lv.BackColor = Surface
                 lv.ForeColor = Text
                 lv.BorderStyle = BorderStyle.None
-                ' the "items view" theme is the one Explorer uses for its file lists: in dark mode it draws the group
-                ' titles ("Programs", "Browsers"...) in a light colour instead of dark blue
-                DarkScroll(lv, "DarkMode_ItemsView")
+                ' dark scroll bars; the group titles are drawn by DoubleBufferedListView itself
+                DarkScroll(lv)
             Case TypeOf c Is TreeView
                 Dim tv = DirectCast(c, TreeView)
                 tv.BackColor = Surface

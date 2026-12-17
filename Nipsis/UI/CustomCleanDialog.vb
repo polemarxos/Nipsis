@@ -38,13 +38,13 @@ Public Class CustomCleanDialog
         MaximizeBox = False
         MinimizeBox = False
         StartPosition = FormStartPosition.CenterParent
-        AutoSize = True
-        AutoSizeMode = AutoSizeMode.GrowAndShrink
         BackColor = UiTheme.Back
-        Padding = New Padding(18)
         _id = If(e IsNot Nothing AndAlso Not isNew, e.Id, "custom:" & Guid.NewGuid().ToString("N"))
 
-        Dim grid As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 3, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim grid As New TableLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .ColumnCount = 3, .BackColor = Color.Transparent}
+        For i As Integer = 0 To 2
+            grid.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        Next
         Dim row = Sub(label As String, c As Control, extra As Control)
                       Dim l = UiTheme.MakeLabel(label)
                       l.Margin = New Padding(0, 8, 10, 0)
@@ -89,11 +89,12 @@ Public Class CustomCleanDialog
 
         _error = UiTheme.MakeLabel("", True)
         _error.ForeColor = UiTheme.Danger
-        _error.Dock = DockStyle.Top
+        _error.MaximumSize = New Size(560, 0)
+        _error.AutoSize = True
         _error.Padding = New Padding(0, 6, 0, 0)
 
         Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Top, .FlowDirection = FlowDirection.RightToLeft, .AutoSize = True,
-                                                 .Padding = New Padding(0, 12, 0, 0), .BackColor = Color.Transparent, .Width = 600}
+                                                 .Padding = New Padding(0, 12, 0, 0), .BackColor = Color.Transparent}
         Dim ok As New FlatButton(Lang.Tr("OK"), ButtonKind.Primary)
         Dim cancel As New FlatButton(Lang.Tr("Cancel"), ButtonKind.Neutral) With {.Margin = New Padding(0, 0, 8, 0)}
         AddHandler ok.Click, Sub() Accept()
@@ -104,9 +105,7 @@ Public Class CustomCleanDialog
         buttons.Controls.Add(ok)
         buttons.Controls.Add(cancel)
 
-        Controls.Add(buttons)
-        Controls.Add(_error)
-        Controls.Add(grid)
+        DialogLayout.Arrange(Me, grid, _error, buttons)
 
         AddHandler _isFolder.CheckedChanged, Sub() UpdateEnabled()
         AddHandler _isFile.CheckedChanged, Sub() UpdateEnabled()
@@ -156,6 +155,7 @@ Public Class CustomCleanDialog
     End Sub
 
     Protected Overrides Sub OnLoad(e As EventArgs)
+        DialogLayout.ScaleForDpi(Me)
         MyBase.OnLoad(e)
         AddHandler _name.TextChanged, Sub()
                                           If Not _settingName Then _nameTouched = True

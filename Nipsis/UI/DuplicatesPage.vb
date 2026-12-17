@@ -15,7 +15,7 @@ Public Class DuplicatesPage
     Private _byContent As Boolean = True
 
     Public Sub New()
-        MyBase.New(Lang.Tr("Duplicate Files Finder"), Lang.Tr("Finds files with exactly the same content (checked byte by byte with SHA-256, not by name). The oldest copy in each group stays unticked; ticked copies go to the Recycle Bin."), ChrW(&HE8C8))
+        MyBase.New(Lang.Tr("Duplicate Files Finder"), Lang.Tr("Finds files with exactly the same content (checked with SHA-256); Options can also match by name, size or date. The oldest copy in each group stays unticked; ticked copies go to the Recycle Bin."), ChrW(&HE8C8))
         AddButton(Lang.Tr("Add folder"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddFolder)
         Dim drive As FlatButton = Nothing
         drive = AddButton(Lang.Tr("Add drive"), ButtonKind.Neutral, ChrW(&HEDA2), Sub() ShowDrives(drive))

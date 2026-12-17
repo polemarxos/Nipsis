@@ -227,4 +227,8 @@ Public Class LeftoversDialog
             Close()
         End If
     End Sub
+    Protected Overrides Sub OnLoad(e As EventArgs)
+        DialogLayout.ScaleForDpi(Me)
+        MyBase.OnLoad(e)
+    End Sub
 End Class

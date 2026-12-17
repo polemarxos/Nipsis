@@ -13,7 +13,7 @@ Public Class DriveHealthPage
     Public Sub New()
         MyBase.New(Lang.Tr("Drive Health"), Lang.Tr("Health, temperature, wear and total data written of your drives, read from the drives themselves. Nothing is changed."), ChrW(&HEDA2))
         AddButton(Lang.Tr("Refresh"), ButtonKind.Neutral, ChrW(&HE72C), AddressOf LoadList)
-        _list = MakeList("Drive|260", "Type|100", "Size|90|r", "Health|100", "Temperature|105|r", "Life used|85|r", "Data written|110|r", "Powered on|110|r", "Errors|70|r")
+        _list = MakeList("Drive|260", "Type|100", "Size|90|r", "Health|100", "Temperature|105|r", "Life left|85|r", "Data written|110|r", "Powered on|110|r", "Errors|70|r")
         _list.ShowItemToolTips = True
         AddHandler _list.SelectedIndexChanged, Sub() ShowNotes()
         _notes = UiTheme.MakeLabel("", True)
@@ -42,7 +42,7 @@ Public Class DriveHealthPage
             it.SubItems.Add(Sized(Fmt.Bytes(d.SizeBytes), d.SizeBytes))
             it.SubItems.Add(HealthText(d.Health))
             it.SubItems.Add(If(d.TemperatureC.HasValue, Sized(d.TemperatureC.Value & " °C", d.TemperatureC.Value), Sized("-", -1)))
-            it.SubItems.Add(If(d.LifeUsedPercent.HasValue, Sized(d.LifeUsedPercent.Value & " %", d.LifeUsedPercent.Value), Sized("-", -1)))
+            it.SubItems.Add(If(d.LifeLeftPercent.HasValue, Sized(d.LifeLeftPercent.Value & " %", d.LifeLeftPercent.Value), Sized("-", -1)))
             it.SubItems.Add(If(d.BytesWritten.HasValue, Sized(TB(d.BytesWritten.Value), d.BytesWritten.Value), Sized("-", -1)))
             it.SubItems.Add(If(d.PowerOnHours.HasValue, Sized(Hours(d.PowerOnHours.Value), d.PowerOnHours.Value), Sized("-", -1)))
             it.SubItems.Add(If(d.Errors.HasValue, Sized(Fmt.Number(d.Errors.Value), d.Errors.Value), Sized("-", -1)))
@@ -53,8 +53,11 @@ Public Class DriveHealthPage
             Dim healthCell = it.SubItems(3)
             healthCell.ForeColor = If(d.Health = "Healthy", UiTheme.Good, If(d.Health = "", UiTheme.SubText, If(d.Health = "Warning", UiTheme.Warn, UiTheme.Danger)))
             If d.TemperatureC.HasValue AndAlso d.TemperatureC.Value >= 60 Then it.SubItems(4).ForeColor = If(d.TemperatureC.Value >= 70, UiTheme.Danger, UiTheme.Warn)
-            If d.LifeUsedPercent.HasValue AndAlso d.LifeUsedPercent.Value >= 80 Then it.SubItems(5).ForeColor = If(d.LifeUsedPercent.Value >= 90, UiTheme.Danger, UiTheme.Warn)
-            If d.Errors.HasValue AndAlso d.Errors.Value > 0 Then it.SubItems(8).ForeColor = UiTheme.Warn
+            If d.LifeLeftPercent.HasValue Then it.SubItems(5).ForeColor = If(d.LifeLeftPercent.Value <= 10, UiTheme.Danger, If(d.LifeLeftPercent.Value <= 20, UiTheme.Warn, UiTheme.Good))
+            If d.Errors.HasValue AndAlso d.Errors.Value > 0 Then
+                it.SubItems(8).ForeColor = UiTheme.Warn
+                If d.Notes.Count = 0 Then d.Notes.Add("The drive reports errors it could not correct. Keep a backup of your files.")
+            End If
             it.ToolTipText = String.Join(Environment.NewLine, d.Notes.Select(Function(n) Lang.Tr(n)))
             _list.Items.Add(it)
         Next

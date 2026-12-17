@@ -45,6 +45,9 @@ Public Class RepairPage
     End Sub
 
     ''' <summary>Adds a line to the log; a progress line ("[=== 45.0% ===]", "Verification 45% complete") replaces the previous one.</summary>
+    Private _running As ListViewItem
+    Private _runningPct As Integer = -1
+
     Private Sub AppendOutput(line As String)
         If InvokeRequired Then
             BeginInvoke(Sub() AppendOutput(line))
@@ -53,7 +56,15 @@ Public Class RepairPage
         Dim isProgress As Boolean = line.Contains("%") AndAlso (line.Contains("[") OrElse line.Length < 80)
         If isProgress Then
             Dim pct = System.Text.RegularExpressions.Regex.Match(line, "(\d{1,3})[.,]?\d*\s*%")
-            If pct.Success Then SetProgress(Math.Min(100, CInt(pct.Groups(1).Value)))
+            If pct.Success Then
+                Dim n As Integer = Math.Min(100, CInt(pct.Groups(1).Value))
+                SetProgress(n)
+                If _running IsNot Nothing AndAlso n <> _runningPct Then
+                    _runningPct = n
+                    _running.SubItems(1).Text = Lang.Tr("Running... {0} %", n)
+                    SetStatus(Lang.Tr("Running {0}... {1} %", Lang.Tr(DirectCast(_running.Tag, RepairTask).Name), n))
+                End If
+            End If
             If _lastProgress <> "" AndAlso _output.Text.EndsWith(_lastProgress & Environment.NewLine) Then
                 _output.Text = _output.Text.Substring(0, _output.Text.Length - _lastProgress.Length - Environment.NewLine.Length)
             End If
@@ -80,6 +91,8 @@ Public Class RepairPage
                                         Dim t = DirectCast(r.Tag, RepairTask)
                                         BeginInvoke(Sub()
                                                         r.SubItems(1).Text = Lang.Tr("Running...")
+                                                        _running = r
+                                                        _runningPct = -1
                                                         r.ForeColor = UiTheme.Accent
                                                     End Sub)
                                         SetStatus(Lang.Tr("Running {0}...", Lang.Tr(t.Name)))
@@ -90,7 +103,10 @@ Public Class RepairPage
                                         SyncLock results
                                             results(r) = code
                                         End SyncLock
-                                        BeginInvoke(Sub() ShowResult(r, code))
+                                        BeginInvoke(Sub()
+                                                        _running = Nothing
+                                                        ShowResult(r, code)
+                                                    End Sub)
                                         AppendOutput("")
                                     Next
                                 End Sub, Lang.Tr("Running..."))

@@ -26,10 +26,21 @@ Public Class DriveHealth
     Public Property BytesRead As Long?
     ''' <summary>NVMe: spare blocks left, percent.</summary>
     Public Property AvailableSpare As Integer?
-    ''' <summary>Read/write/media errors and reallocated or pending sectors, added up.</summary>
+    ''' <summary>Errors that were not corrected: uncorrected read/write errors, NVMe media errors, and reallocated,
+    ''' pending or uncorrectable sectors. Errors the drive corrected by itself (normal) are not counted.</summary>
     Public Property Errors As Long?
     ''' <summary>Short English remarks (shown through Tr), e.g. the drive warning it is wearing out.</summary>
     Public Property Notes As New List(Of String)
+    ''' <summary>Where the values came from, for the log ("Windows", "NVMe log", "SMART").</summary>
+    Public Property Sources As New List(Of String)
+
+    ''' <summary>How much of the rated life is left, 0-100.</summary>
+    Public ReadOnly Property LifeLeftPercent As Integer?
+        Get
+            If Not LifeUsedPercent.HasValue Then Return Nothing
+            Return Math.Clamp(100 - LifeUsedPercent.Value, 0, 100)
+        End Get
+    End Property
 End Class
 
 ''' <summary>SMART attribute from an ATA drive: normalised value (100/200 = new, counts down) and raw counter.</summary>
@@ -92,12 +103,23 @@ Public Module DriveHealthCore
         If attrs Is Nothing OrElse attrs.Count = 0 Then Return
         Dim a As SmartAttribute
         If attrs.TryGetValue(9, a) Then d.PowerOnHours = a.Raw And &HFFFFFFFFL
-        If attrs.TryGetValue(194, a) AndAlso (a.Raw And &HFF) > 0 AndAlso (a.Raw And &HFF) < 120 Then d.TemperatureC = CInt(a.Raw And &HFF)
-        Dim bad As Long = 0
-        For Each id In {5, 187, 197, 198}
-            If attrs.TryGetValue(id, a) Then bad += a.Raw And &HFFFFFFFFL
+        ' temperature: 194, or 190 ("airflow temperature", what Samsung SATA SSDs report)
+        For Each id In {194, 190}
+            If attrs.TryGetValue(id, a) AndAlso (a.Raw And &HFF) > 0 AndAlso (a.Raw And &HFF) < 120 Then
+                d.TemperatureC = CInt(a.Raw And &HFF)
+                Exit For
+            End If
         Next
-        If attrs.TryGetValue(5, a) OrElse attrs.TryGetValue(197, a) OrElse attrs.TryGetValue(198, a) Then d.Errors = bad
+        ' errors: replaced (5), waiting (197) and unreadable (198) sectors, as HWiNFO and CrystalDiskInfo warn about
+        Dim bad As Long = 0
+        Dim any As Boolean = False
+        For Each id In {5, 197, 198}
+            If attrs.TryGetValue(id, a) Then
+                bad += a.Raw And &HFFFFL
+                any = True
+            End If
+        Next
+        If any Then d.Errors = bad
         If attrs.ContainsKey(5) AndAlso (attrs(5).Raw And &HFFFFFFFFL) > 0 Then d.Notes.Add("Some sectors were replaced by spares (reallocated).")
         If attrs.ContainsKey(197) AndAlso (attrs(197).Raw And &HFFFFFFFFL) > 0 Then d.Notes.Add("Some sectors could not be read and wait for replacement.")
         ' how much life is left: the first of these wear attributes the drive has (normalised 100 = new)
@@ -127,15 +149,23 @@ Public Module DriveHealthCore
     Public Function LoadAll() As List(Of DriveHealth)
         Dim list As List(Of DriveHealth) = FromWindows()
         For Each d In list
+            d.Sources.Add("Windows")
             Try
                 If d.Bus.Equals("NVMe", StringComparison.OrdinalIgnoreCase) Then
-                    ApplyNvmeLog(d, ReadNvmeLog(d.Number))
+                    Dim nvme = ReadNvmeLog(d.Number)
+                    If nvme IsNot Nothing Then d.Sources.Add("NVMe log")
+                    ApplyNvmeLog(d, nvme)
                 ElseIf d.Bus.Equals("SATA", StringComparison.OrdinalIgnoreCase) OrElse d.Bus.Equals("ATA", StringComparison.OrdinalIgnoreCase) OrElse d.Bus.Equals("RAID", StringComparison.OrdinalIgnoreCase) Then
-                    ApplySmart(d, ParseSmart(ReadAtaSmart(d.Number)))
+                    Dim smart = ParseSmart(ReadAtaSmart(d.Number))
+                    If smart.Count = 0 Then smart = ParseSmart(ReadSmartLegacy(d.Number))
+                    If smart.Count > 0 Then d.Sources.Add("SMART")
+                    ApplySmart(d, smart)
                 End If
             Catch ex As Exception
                 Log.Write("Could not read the health data of disk " & d.Number, ex)
             End Try
+            Log.Write("Drive " & d.Number & " " & d.Model & ": " & String.Join(", ", d.Sources) & "; errors " & If(d.Errors.HasValue, d.Errors.Value.ToString(), "-") &
+                      "; life used " & If(d.LifeUsedPercent.HasValue, d.LifeUsedPercent.Value & "%", "-"))
             If d.Health = "Warning" Then d.Notes.Insert(0, "Windows reports a warning for this drive.")
             If d.Health = "Unhealthy" Then d.Notes.Insert(0, "Windows reports this drive as failing: back up your files now.")
             If d.TemperatureC.HasValue AndAlso d.TemperatureC.Value >= 70 Then d.Notes.Add("The drive is running hot.")
@@ -150,7 +180,7 @@ Public Module DriveHealthCore
             "$l=@(Get-PhysicalDisk | ForEach-Object { $r = $_ | Get-StorageReliabilityCounter; " &
             "[pscustomobject]@{Number=[int]$_.DeviceId;Model=[string]$_.FriendlyName;Media=[string]$_.MediaType;Bus=[string]$_.BusType;" &
             "Size=[int64]$_.Size;Health=[string]$_.HealthStatus;Temp=$r.Temperature;TempMax=$r.TemperatureMax;Wear=$r.Wear;" &
-            "Hours=$r.PowerOnHours;ReadErr=$r.ReadErrorsTotal;WriteErr=$r.WriteErrorsTotal} });" &
+            "Hours=$r.PowerOnHours;ReadErr=$r.ReadErrorsUncorrected;WriteErr=$r.WriteErrorsUncorrected} });" &
             "ConvertTo-Json -InputObject $l -Compress"
         Dim ps As String = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\v1.0\powershell.exe")
         Dim psi As New ProcessStartInfo(ps, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " &
@@ -259,6 +289,29 @@ Public Module DriveHealthCore
         Dim length As Integer = BitConverter.ToInt32(buf, 8 + 20)
         If offset < 8 OrElse length < 512 OrElse offset + 512 > buf.Length Then Return Nothing
         Return buf.AsSpan(offset, 512).ToArray()
+    End Function
+
+    ''' <summary>
+    ''' ATA SMART READ DATA through the older SMART_RCV_DRIVE_DATA call, which some controllers answer when they
+    ''' refuse ATA pass-through.
+    ''' </summary>
+    Private Function ReadSmartLegacy(n As Integer) As Byte()
+        If Not OperatingSystem.IsWindows() Then Return Nothing
+        Const SMART_RCV_DRIVE_DATA As UInteger = &H7C088UI
+        ' SENDCMDINPARAMS (packed): cBufferSize(4), IDEREGS(8), bDriveNumber(1), reserved(3), reserved(16), buffer(1)
+        Dim input(32) As Byte
+        BitConverter.GetBytes(512).CopyTo(input, 0)
+        Dim regs As Byte() = {&HD0, 1, 1, &H4F, &HC2, CByte(&HA0 Or ((n And 1) << 4)), &HB0, 0}
+        regs.CopyTo(input, 4)
+        input(12) = CByte(n And &HFF)
+        ' SENDCMDOUTPARAMS: cBufferSize(4), DRIVERSTATUS(12), then the 512-byte sector
+        Dim output(16 + 512 - 1) As Byte
+        Using h = OpenDisk(n)
+            Dim got As Integer
+            If Not DeviceIoControl(h, SMART_RCV_DRIVE_DATA, input, input.Length, output, output.Length, got, IntPtr.Zero) Then Return Nothing
+            If got < 16 + 362 Then Return Nothing
+        End Using
+        Return output.AsSpan(16, 512).ToArray()
     End Function
 
     ''' <summary>ATA SMART READ DATA through IOCTL_ATA_PASS_THROUGH (64-bit layout of ATA_PASS_THROUGH_EX).</summary>

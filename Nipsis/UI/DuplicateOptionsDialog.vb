@@ -20,7 +20,7 @@ Public Class DuplicateOptionsDialog
     Private ReadOnly _exclude As New ListBox With {.Width = 420, .Height = 90, .IntegralHeight = False, .BorderStyle = BorderStyle.FixedSingle}
     Private ReadOnly _warn As Label
     Private ReadOnly _error As Label
-    Private ReadOnly _flow As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+    Private ReadOnly _flow As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .BackColor = Color.Transparent}
 
     Private Function line(ParamArray cs As Control()) As FlowLayoutPanel
         Dim p As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0, 2, 0, 2), .BackColor = Color.Transparent}
@@ -40,10 +40,7 @@ Public Class DuplicateOptionsDialog
         MaximizeBox = False
         MinimizeBox = False
         StartPosition = FormStartPosition.CenterParent
-        AutoSize = True
-        AutoSizeMode = AutoSizeMode.GrowAndShrink
         BackColor = UiTheme.Back
-        Padding = New Padding(18)
 
         Dim flow As FlowLayoutPanel = _flow
         Dim heading = Sub(t As String)
@@ -100,7 +97,8 @@ Public Class DuplicateOptionsDialog
         line(_exclude, exButtons)
 
         _error = UiTheme.MakeLabel("", True)
-        _error.Dock = DockStyle.Top
+        _error.MaximumSize = New Size(560, 0)
+        _error.AutoSize = True
         _error.Padding = New Padding(0, 8, 0, 0)
 
         Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Top, .FlowDirection = FlowDirection.RightToLeft, .AutoSize = True,
@@ -114,9 +112,7 @@ Public Class DuplicateOptionsDialog
                                  End Sub
         buttons.Controls.Add(ok)
         buttons.Controls.Add(cancel)
-        Controls.Add(buttons)
-        Controls.Add(_error)
-        Controls.Add(flow)
+        DialogLayout.Arrange(Me, flow, _error, buttons)
 
         ' current settings
         Dim s = AppSettings.Current
@@ -207,5 +203,9 @@ Public Class DuplicateOptionsDialog
         s.Save()
         DialogResult = DialogResult.OK
         Close()
+    End Sub
+    Protected Overrides Sub OnLoad(e As EventArgs)
+        DialogLayout.ScaleForDpi(Me)
+        MyBase.OnLoad(e)
     End Sub
 End Class

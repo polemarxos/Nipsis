@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- Drive Health: shows Life left instead of Life used. Errors now count only errors the drive could not correct and bad sectors (reallocated, pending, uncorrectable), like HWiNFO; corrected read errors made a healthy Samsung 870 EVO look faulty. Temperature of Samsung SATA SSDs (attribute 190). SMART is also read through the older SMART call when a controller refuses ATA pass-through.
+- Windows Repair: the percentage is shown in the Result column and the status line while a check runs.
+- The Add/Edit folder window and the Duplicate Files options window opened squeezed to a narrow strip; they now size themselves to their content (also on 125 %/150 % screens).
+- Lists: dark scroll bars again (1.5.0 made them light), group titles drawn in a readable colour, and no sideways scroll bar when the columns fit.
+
 ## 1.5.0
 
 - Disk Cleaner: your own folders and files can now be edited (Edit button or double-click). For each one: a name, which files to delete (e.g. `*.tmp|*.log`) and which to keep, this folder and its subfolders / only this folder / only the subfolders, only files older than N days, delete folders left empty, and move to the Recycle Bin instead of deleting. Items added with earlier versions keep working as before.
