@@ -298,6 +298,46 @@ Public Class DoubleBufferedListView
         MyBase.OnColumnWidthChanged(e)
         If e.ColumnIndex < Columns.Count - 1 Then FillLastColumn()
     End Sub
+    ' ---------- sorting by clicking a column header ----------
+    Private _sortColumn As Integer = -1
+    Private _sortDescending As Boolean
+
+    Protected Overrides Sub OnColumnClick(e As ColumnClickEventArgs)
+        MyBase.OnColumnClick(e)
+        If e.Column = _sortColumn Then
+            _sortDescending = Not _sortDescending
+        Else
+            _sortColumn = e.Column
+            _sortDescending = False
+        End If
+        ListViewItemSorter = New ColumnSorter(_sortColumn, _sortDescending)
+        Sort()
+    End Sub
+
+    ''' <summary>Compares the clicked column: by the number or date in the cell's Tag when there is one, else by text.</summary>
+    Private Class ColumnSorter
+        Implements System.Collections.IComparer
+        Private ReadOnly _col As Integer
+        Private ReadOnly _desc As Boolean
+        Public Sub New(col As Integer, desc As Boolean)
+            _col = col
+            _desc = desc
+        End Sub
+        Public Function Compare(x As Object, y As Object) As Integer Implements System.Collections.IComparer.Compare
+            Dim a = TryCast(x, ListViewItem), b = TryCast(y, ListViewItem)
+            If a Is Nothing OrElse b Is Nothing Then Return 0
+            Dim ca = If(_col < a.SubItems.Count, a.SubItems(_col), Nothing)
+            Dim cb = If(_col < b.SubItems.Count, b.SubItems(_col), Nothing)
+            Dim r As Integer
+            If ca IsNot Nothing AndAlso cb IsNot Nothing AndAlso TypeOf ca.Tag Is IComparable AndAlso ca.Tag IsNot Nothing AndAlso cb.Tag IsNot Nothing AndAlso ca.Tag.GetType() Is cb.Tag.GetType() Then
+                r = DirectCast(ca.Tag, IComparable).CompareTo(cb.Tag)
+            Else
+                r = String.Compare(If(ca?.Text, ""), If(cb?.Text, ""), StringComparison.CurrentCultureIgnoreCase)
+            End If
+            Return If(_desc, -r, r)
+        End Function
+    End Class
+
     Protected Overrides Sub OnDrawItem(e As DrawListViewItemEventArgs)
         e.DrawDefault = True
     End Sub

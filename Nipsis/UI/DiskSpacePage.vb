@@ -124,7 +124,7 @@ Public Class DiskSpacePage
         _files.Items.Clear()
         For Each f In _result.LargestFiles
             Dim it As New ListViewItem(Path.GetFileName(f.FullPath)) With {.Tag = f.FullPath}
-            it.SubItems.Add(Fmt.Bytes(f.Size))
+            it.SubItems.Add(New ListViewItem.ListViewSubItem With {.Text = Fmt.Bytes(f.Size), .Tag = CLng(f.Size)})
             it.SubItems.Add(f.Modified.ToString("g"))
             it.SubItems.Add(Path.GetDirectoryName(f.FullPath))
             _files.Items.Add(it)
@@ -136,7 +136,7 @@ Public Class DiskSpacePage
         Dim total As Long = Math.Max(1, _result.Root.Size)
         For Each t In _result.ByExtension.Take(300)
             Dim it As New ListViewItem(If(t.Extension = "(none)", Lang.Tr("(no extension)"), t.Extension))
-            it.SubItems.Add(Fmt.Bytes(t.Size))
+            it.SubItems.Add(New ListViewItem.ListViewSubItem With {.Text = Fmt.Bytes(t.Size), .Tag = CLng(t.Size)})
             it.SubItems.Add(Fmt.Number(t.Count))
             it.SubItems.Add((t.Size * 100.0 / total).ToString("0.0") & " %")
             _types.Items.Add(it)

@@ -4,26 +4,51 @@
 
 # Nipsis
 
-**Nipsis** (Νίψις, "washing") is a free, open-source PC cleaning and care app for Windows 10 and 11, in Greek and English.
-It brings everyday maintenance tools together in one window (every list has Select all / Select none), in the spirit of Glary Utilities, with the
-emphasis on doing nothing risky: every change can be undone or goes to the Recycle Bin, unless you clearly ask for
-permanent deletion. (For encrypting files, use the AES-256 archives of 7-Zip or WinRAR.)
+**Nipsis** (Νίψις, "washing") is a free, open-source PC cleaning and care app for Windows 10 and 11, in Greek and
+English, with a light and a dark theme. It brings everyday maintenance into one window, in the spirit of Glary
+Utilities, and avoids anything risky: changes can be undone, deleted folders go to the Recycle Bin, registry entries
+are backed up before they are removed, and nothing permanent happens without asking first.
 
-## Tools
+## What it does
 
-| Group | Tool | What it does |
-|---|---|---|
-| Clean up | **Disk Cleaner** | Temporary files (only older than a day), thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (*.dmp), shader caches, the Recycle Bin, NVIDIA app update downloads (ota-artifacts), developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart) and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox. You can add your own folders and files too (system and main personal folders are refused). History, passwords and cookies are never touched; a browser has to be closed before its cache is cleaned. |
-| Clean up | **Shortcuts Fixer** | Finds shortcuts on the desktop, in the Start menu and in Quick Launch whose program or file no longer exists. Folder names in any language (e.g. Greek) are read correctly; shortcuts to network places, USB sticks and installer shortcuts are never reported. Removed shortcuts go to the Recycle Bin. |
-| Speed up | **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch exactly like in Task Manager, tasks like in Task Scheduler, services with their old start type remembered, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. Shows the publisher and flags entries whose file is missing. |
-| Speed up | **Context Menu Manager** | Right-click menu entries of files, folders, folder background and drives. Commands are hidden with `LegacyDisable`, shell extensions through Windows' "Blocked" list; nothing is deleted. Windows' own entries are hidden unless you ask for them. |
-| Speed up | **Software Update** | Lists newer versions of your installed programs through **winget** and installs them quietly, one by one or all at once. Works on English and translated (e.g. Greek) Windows. |
-| Files | **Disk Space Analyzer** | Folder tree with sizes and percentages, the 200 largest files and space per file type, for a whole drive or any folder. |
-| Files | **Duplicate Files Finder** | Files with exactly the same content (size, then the first 64 KB, then SHA-256 of the whole file). The oldest copy of each group stays; the others go to the Recycle Bin. |
-| | **Self-update** | Checks GitHub Releases at start (can be turned off), shows what is new and installs the update after checking its SHA-256. |
+### Clean up
 
-Nipsis writes to the disk only when you change something (settings are saved only when they actually change), which
-keeps SSD wear to a minimum.
+| Tool | What it does |
+|---|---|
+| **Disk Cleaner** | Frees space from temporary files (only older than a day), the thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (`*.dmp`), graphics shader caches and the Recycle Bin; NVIDIA app update downloads (`ota-artifacts`); developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart); and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox (a browser has to be closed first; history, passwords and cookies are never touched). You can add your own folders and files; system and main personal folders are refused. A file found by two items is counted once. |
+| **Shortcuts Fixer** | Finds shortcuts on the desktop, in the Start menu and in Quick Launch whose program or file no longer exists, in folders with names in any language. Shortcuts to network places, USB sticks and installer shortcuts are never reported. Removed shortcuts go to the Recycle Bin. |
+| **Uninstall Manager** | The installed programs (as in Windows' "Installed apps") with publisher, version, size and install date, a search box and an option to hide updates and system components. Runs each program's own uninstaller (Windows Installer programs are removed, not repaired), then looks for what it left behind: folders with the program's name in Program Files, ProgramData, AppData and the Start menu, and registry keys with its name. Folders go to the Recycle Bin; registry keys are saved as `.reg` files in `%AppData%\Nipsis\backups` before they are deleted. Folders another installed program still uses are never offered. |
+
+### Speed up
+
+| Tool | What it does |
+|---|---|
+| **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch like in Task Manager, tasks like in Task Scheduler, and services remember their old start type, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. |
+| **Context Menu Manager** | Right-click menu entries of files, folders, folder background and drives. Commands are hidden with `LegacyDisable`, shell extensions through Windows' "Blocked" list; nothing is deleted. |
+| **Software Update** | Newer versions of your installed programs through **winget**, installed quietly one by one or all at once. Programs can be ignored for good ("Never update") or for one version ("Skip this version"). When an update fails, the reason is shown in plain words. Works on English and translated (e.g. Greek) Windows. |
+
+### Health and repair
+
+| Tool | What it does |
+|---|---|
+| **Windows Repair** | Windows' own check and repair tools with their output shown live: DISM CheckHealth, ScanHealth and RestoreHealth, SFC /scannow, CHKDSK /scan of the Windows drive, and the component store analysis and cleanup (old versions of updated Windows parts, without `/ResetBase`, so installed updates stay installed). Ticked items run one after the other; each result is explained. |
+| **Drive Health** | For every drive: Windows' health verdict, temperature, how much of an SSD's rated life is used, total data written and read, power-on time and errors. Read from Windows' storage view, the NVMe health log of NVMe drives and the SMART attributes of SATA drives. Nothing on the drives is changed. |
+
+### Files
+
+| Tool | What it does |
+|---|---|
+| **Disk Space Analyzer** | Folder tree with sizes and percentages, the 200 largest files and space per file type, for a whole drive or any folder. |
+| **Duplicate Files Finder** | Files with exactly the same content (size, then the first 64 KB, then SHA-256 of the whole file). "Select all" ticks every copy except the oldest one of each group; ticked copies go to the Recycle Bin. |
+
+Every list has **Select all / Select none** and can be sorted by clicking a column header. Nipsis writes to the disk
+only when something changes, which keeps SSD wear to a minimum.
+
+### Updates of Nipsis itself
+
+At start Nipsis checks GitHub Releases for a newer version (this can be turned off in Settings). When there is one, a
+button appears at the bottom left; the update is downloaded, its SHA-256 is checked against the release, and it
+installs quietly and starts the new version.
 
 ## Downloading tools
 

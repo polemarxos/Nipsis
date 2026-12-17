@@ -9,6 +9,12 @@ Public Class AppSettings
     ''' <summary>0 = follow Windows, 1 = light, 2 = dark.</summary>
     Public Property Theme As Integer = 0
     Public Property CheckForUpdates As Boolean = True
+    ''' <summary>winget ids that are never updated by Nipsis.</summary>
+    Public Property WingetIgnored As New List(Of String)
+    ''' <summary>winget id -> a version to skip (offered again when a newer one comes out).</summary>
+    Public Property WingetSkipped As New Dictionary(Of String, String)
+    ''' <summary>Uninstall Manager hides Windows updates and system components.</summary>
+    Public Property UninstallHideSystem As Boolean = True
     ''' <summary>Startup Manager hides entries made by Microsoft.</summary>
     Public Property StartupHideMicrosoft As Boolean = True
     ''' <summary>The start type a service had before Nipsis disabled it ("auto", "delayed-auto", "demand"), by service name.</summary>
@@ -61,6 +67,8 @@ Public Class AppSettings
         If CleanerUnchecked Is Nothing Then CleanerUnchecked = New List(Of String)
         If CustomCleanPaths Is Nothing Then CustomCleanPaths = New List(Of String)
         If ServiceStartBackup Is Nothing Then ServiceStartBackup = New Dictionary(Of String, String)
+        If WingetIgnored Is Nothing Then WingetIgnored = New List(Of String)
+        If WingetSkipped Is Nothing Then WingetSkipped = New Dictionary(Of String, String)
         Theme = Math.Clamp(Theme, 0, 2)
         DuplicateMinKB = Math.Clamp(DuplicateMinKB, 0, 1024 * 1024)
         If Language Is Nothing Then Language = ""

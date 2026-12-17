@@ -94,10 +94,11 @@ Public Class DuplicatesPage
         OnBulkCheckStart()
         _list.BeginUpdate()
         For Each g As ListViewGroup In _list.Groups
-            Dim first As Boolean = True
-            For Each it As ListViewItem In g.Items
-                it.Checked = Not first
-                first = False
+            ' the oldest copy by date (not by row: the list may have been sorted by another column)
+            Dim rows = g.Items.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing AndAlso TypeOf i.Tag Is FileEntry).ToList()
+            Dim oldest = rows.OrderBy(Function(i) DirectCast(i.Tag, FileEntry).Modified).FirstOrDefault()
+            For Each it In rows
+                it.Checked = it IsNot oldest
             Next
         Next
         _list.EndUpdate()
@@ -142,7 +143,7 @@ Public Class DuplicatesPage
             Dim first As Boolean = True
             For Each f In g.Files
                 Dim it As New ListViewItem(Path.GetFileName(f.FullPath), lg) With {.Tag = f, .Checked = Not first}
-                it.SubItems.Add(Fmt.Bytes(f.Size))
+                it.SubItems.Add(New ListViewItem.ListViewSubItem With {.Text = Fmt.Bytes(f.Size), .Tag = CLng(f.Size)})
                 it.SubItems.Add(f.Modified.ToString("g"))
                 it.SubItems.Add(Path.GetDirectoryName(f.FullPath))
                 If first Then it.ForeColor = UiTheme.Good

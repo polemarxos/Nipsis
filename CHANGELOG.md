@@ -1,8 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+- New: Windows Repair. Runs DISM CheckHealth, ScanHealth and RestoreHealth, SFC /scannow, CHKDSK /scan and the cleanup of old update files (with a size check first), one after the other, with the output shown live and each result explained in plain words.
+- New: Drive Health. Health, temperature, SSD life used, total data written and read, power-on time and errors of every drive (NVMe health log and SATA SMART data).
+- New: Uninstall Manager. Installed programs with size and install date, search, the program's own uninstaller, then a search for leftover folders (to the Recycle Bin) and registry keys (backed up as .reg first).
+- Software Update: "Never update" and "Skip this version", and failed updates explained in plain words (e.g. "The new version installs in a different way than the one you have").
+- Every list can be sorted by clicking a column header.
+- README rewritten to describe what Nipsis does.
+
 ## 1.3.0
 
-- File Shredder and File Encrypter were removed: 7-Zip and WinRAR already encrypt with AES-256, so Nipsis stays focused on cleaning and care. Files encrypted with an earlier Nipsis (.nipsis) can be opened with Nipsis 1.2.0 from the releases page.
+- File Shredder and File Encrypter were removed, so Nipsis stays focused on cleaning and care. Files encrypted with an earlier Nipsis (.nipsis) can be opened with Nipsis 1.2.0 from the releases page.
 
 ## 1.2.0
 

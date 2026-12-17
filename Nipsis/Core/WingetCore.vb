@@ -141,3 +141,46 @@ Public Module WingetCore
         Return "upgrade --all --silent --accept-package-agreements" & Common
     End Function
 End Module
+
+''' <summary>What winget's exit codes mean, in plain words (codes from winget's own documentation).</summary>
+Public Module WingetErrors
+
+    Private ReadOnly Messages As New Dictionary(Of UInteger, String) From {
+        {&H8A150011UI, "The downloaded installer does not match the one in winget's catalogue. Try again later."},
+        {&H8A150014UI, "winget could not find this program any more."},
+        {&H8A15002BUI, "No update that fits this PC was found."},
+        {&H8A150049UI, "The Windows Installer (MSI) update failed."},
+        {&H8A150061UI, "Another version of the program is already installed."},
+        {&H8A150086UI, "The installer downloaded empty. Try again later."},
+        {&H8A15008EUI, "The new version installs in a different way than the one you have. Uninstall the program, then install the new version."},
+        {&H8A150101UI, "The program is running. Close it and try again."},
+        {&H8A150102UI, "Another installation is running. Try again when it has finished."},
+        {&H8A150103UI, "Some of the program's files are in use. Close it and try again."},
+        {&H8A150104UI, "Something the program needs is missing."},
+        {&H8A150105UI, "There is not enough free disk space."},
+        {&H8A150106UI, "There is not enough free memory. Close some programs and try again."},
+        {&H8A150107UI, "The update needs an internet connection."},
+        {&H8A150108UI, "The program's installer failed. Its maker's support may help."},
+        {&H8A150109UI, "Restart Windows to finish the update."},
+        {&H8A15010AUI, "Restart Windows first, then try again."},
+        {&H8A15010BUI, "Windows is restarting to finish the update."},
+        {&H8A15010CUI, "The installation was cancelled."},
+        {&H8A15010DUI, "A different version of the program is already installed."},
+        {&H8A15010EUI, "A newer version is already installed."},
+        {&H8A15010FUI, "A policy of your organisation blocks this installation."},
+        {&H8A150110UI, "Something the program needs could not be installed."},
+        {&H8A150111UI, "Another program is using this one. Close it and try again."},
+        {&H8A150113UI, "This version does not support your Windows."},
+        {&H8A150114UI, "This program's installer cannot update the installed version. Uninstall it, then install the new version."}}
+
+    ''' <summary>English text for a winget exit code (shown through Tr), or "" when the code is not known.</summary>
+    Public Function Describe(exitCode As Integer) As String
+        Dim msg As String = Nothing
+        Return If(Messages.TryGetValue(CUInt(exitCode And &HFFFFFFFFL), msg), msg, "")
+    End Function
+
+    ''' <summary>All the texts (for the translation check in the tests).</summary>
+    Public Function AllTexts() As IEnumerable(Of String)
+        Return Messages.Values
+    End Function
+End Module

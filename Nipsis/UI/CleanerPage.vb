@@ -219,6 +219,7 @@ Public Class CleanerPage
                     it.ForeColor = UiTheme.Warn
                 Else
                     it.SubItems(1).Text = Fmt.Bytes(r.Bytes)
+                    it.SubItems(1).Tag = r.Bytes
                     it.SubItems(2).Text = If(t.IsRecycleBin, Lang.Tr(t.Description), Lang.Tr("{0} files", Fmt.Number(r.Files.Count)))
                     it.ForeColor = If(r.Bytes > 0, UiTheme.Text, UiTheme.SubText)
                 End If
