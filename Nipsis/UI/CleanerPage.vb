@@ -13,6 +13,7 @@ Public Class CleanerPage
     Private ReadOnly _clean As FlatButton
     Private ReadOnly _remove As FlatButton
     Private ReadOnly _edit As FlatButton
+    Private ReadOnly _files As FlatButton
     Private _filling As Boolean
     Private ReadOnly GroupOrder As String() = {"Windows", "Programs", "Developer tools", "Browsers", "Your folders and files"}
 
@@ -22,6 +23,8 @@ Public Class CleanerPage
         _clean = AddButton(Lang.Tr("Clean"), ButtonKind.Primary, ChrW(&HE74D), AddressOf Clean)
         _clean.Enabled = False
         AddButton(Lang.Tr("Add"), ButtonKind.Neutral, ChrW(&HE710), AddressOf AddEntry)
+        _files = AddButton(Lang.Tr("Show files"), ButtonKind.Neutral, ChrW(&HE8A9), AddressOf ShowFiles)
+        _files.Enabled = False
         _edit = AddButton(Lang.Tr("Edit"), ButtonKind.Neutral, ChrW(&HE70F), AddressOf EditSelected)
         _remove = AddButton(Lang.Tr("Remove from list"), ButtonKind.Neutral, ChrW(&HE711), AddressOf RemoveCustom)
         _remove.Enabled = False
@@ -37,9 +40,16 @@ Public Class CleanerPage
                                                    Dim n As Integer = SelectedCustom().Count
                                                    _remove.Enabled = n > 0
                                                    _edit.Enabled = n = 1
+                                                   _files.Enabled = SelectedScan() IsNot Nothing
                                                End Sub
+        ' double-click: the files after Analyze, otherwise the editor of your own item
         AddHandler _list.DoubleClick, Sub()
-                                          If SelectedCustom().Count = 1 AndAlso Not IsBusy Then EditSelected()
+                                          If IsBusy Then Return
+                                          If SelectedScan() IsNot Nothing Then
+                                              ShowFiles()
+                                          ElseIf SelectedCustom().Count = 1 Then
+                                              EditSelected()
+                                          End If
                                       End Sub
         Body.Controls.Add(Framed(_list))
         FileDrop.Enable(_list, AddressOf AddPaths)
@@ -88,6 +98,33 @@ Public Class CleanerPage
     Private Function SelectedCustom() As List(Of CleanTarget)
         Return _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing).Select(Function(i) DirectCast(i.Tag, CleanTarget)).Where(Function(t) t.IsCustom).ToList()
     End Function
+
+    ''' <summary>The Analyze result of the selected row, when it found files.</summary>
+    Private Function SelectedScan() As CleanScanResult
+        If _list.SelectedItems.Count <> 1 OrElse _list.SelectedItems(0) Is Nothing Then Return Nothing
+        Dim t = DirectCast(_list.SelectedItems(0).Tag, CleanTarget)
+        Dim r As CleanScanResult = Nothing
+        If Not _scans.TryGetValue(t.Id, r) OrElse r.SkipReason <> "" OrElse r.Files.Count = 0 Then Return Nothing
+        Return r
+    End Function
+
+    Private Sub ShowFiles()
+        Dim r = SelectedScan()
+        If r Is Nothing Then Return
+        Dim t = r.Target
+        Using d As New CleanerFilesDialog(If(t.IsCustom, t.Name, Lang.Tr(t.Name)), r)
+            If d.ShowDialog(FindForm()) = DialogResult.OK AndAlso d.Changed Then
+                Dim id As String = t.Id
+                FillList()
+                For Each it In Rows()
+                    If DirectCast(it.Tag, CleanTarget).Id = id Then
+                        it.Selected = True
+                        it.EnsureVisible()
+                    End If
+                Next
+            End If
+        End Using
+    End Sub
 
     Private Shared Function EntryOf(t As CleanTarget) As CustomCleanEntry
         Return AppSettings.Current.CustomCleanEntries.FirstOrDefault(Function(x) x.Id = t.Id)
@@ -247,7 +284,7 @@ Public Class CleanerPage
             Next
         Next
         _clean.Enabled = total > 0
-        SetStatus(Lang.Tr("{0} can be freed from the ticked items.", Fmt.Bytes(total)), UiTheme.Accent)
+        SetStatus(Lang.Tr("{0} can be freed from the ticked items.", Fmt.Bytes(total)) & "  " & Lang.Tr("Double-click an item to see its files."), UiTheme.Accent)
     End Sub
 
     Private Async Sub Analyze()
@@ -278,6 +315,7 @@ Public Class CleanerPage
                 End If
             End If
         Next
+        _files.Enabled = SelectedScan() IsNot Nothing
         If ok Then UpdateTotal()
     End Sub
 
@@ -305,6 +343,7 @@ Public Class CleanerPage
         Log.Write("Disk Cleaner freed " & freed & " bytes (" & failed & " files in use)")
         _scans.Clear()
         _clean.Enabled = False
+        _files.Enabled = False
         FillList()
         If ok Then
             Dim doneMsg As String = Lang.Tr("Done: {0} freed.", Fmt.Bytes(freed))

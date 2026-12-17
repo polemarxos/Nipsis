@@ -161,6 +161,7 @@ Public Class DuplicatesPage
         Dim parts As New List(Of String) From {Lang.Tr("Compares: {0}", String.Join(" + ", what))}
         If s.DuplicateMinKB > 0 Then parts.Add(Lang.Tr("files from {0}", Fmt.Bytes(s.DuplicateMinKB * 1024L)))
         parts.Add(If(s.DuplicateOnlyTypes, Lang.Tr("chosen file types"), Lang.Tr("all files")))
+        If Not s.DuplicateSubfolders Then parts.Add(Lang.Tr("without subfolders"))
         If s.DuplicateExclude.Count > 0 Then parts.Add(Lang.Tr("{0} folder(s) skipped", s.DuplicateExclude.Count))
         Return String.Join("  ·  ", parts)
     End Function

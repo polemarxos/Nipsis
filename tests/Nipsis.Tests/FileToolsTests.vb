@@ -59,6 +59,17 @@ Public Class FileToolsTests
     End Sub
 
     <Fact>
+    Public Sub DuplicatesWithoutSubfolders()
+        Using d As New TestDir()
+            d.File("x.txt", "same") : d.File("y.txt", "same") : d.File("sub/z.txt", "same")
+            Dim all = Assert.Single(DuplicateCore.Find({d.Path}, New DuplicateOptions With {.MinBytes = 0}))
+            Assert.Equal(3, all.Files.Count)
+            Dim top = Assert.Single(DuplicateCore.Find({d.Path}, New DuplicateOptions With {.MinBytes = 0, .IncludeSubfolders = False}))
+            Assert.Equal(2, top.Files.Count)
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub DuplicatesByNameOnly()
         Using d As New TestDir()
             d.File("a/Report.pdf", "one")

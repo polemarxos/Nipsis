@@ -196,7 +196,7 @@ Public Class ToolPage
 
     ' ---------- helpers for the pages ----------
 
-    Protected Shared Function MakeList(ParamArray columns As String()) As ListView
+    Public Shared Function MakeList(ParamArray columns As String()) As ListView
         Dim lv As New DoubleBufferedListView With {.View = View.Details, .FullRowSelect = True, .Dock = DockStyle.Fill,
                                                    .HideSelection = False, .Font = UiTheme.BodyFont}
         For Each c In columns
@@ -209,7 +209,7 @@ Public Class ToolPage
     End Function
 
     ''' <summary>A thin bordered box around a control (lists look flat without one).</summary>
-    Protected Shared Function Framed(c As Control) As Panel
+    Public Shared Function Framed(c As Control) As Panel
         Dim p As New BorderPanel With {.Dock = DockStyle.Fill, .Padding = New Padding(1)}
         c.Dock = DockStyle.Fill
         p.Controls.Add(c)
@@ -263,11 +263,17 @@ Public Class DoubleBufferedListView
         Public Left, Top, Right, Bottom As Integer
     End Structure
 
+    ' NMHDR is its own structure: on 64-bit Windows it is padded to 24 bytes, so the fields after it start at 24
     <StructLayout(LayoutKind.Sequential)>
-    Private Structure NMCUSTOMDRAW
+    Private Structure NMHDR
         Public hwndFrom As IntPtr
         Public idFrom As IntPtr
         Public code As Integer
+    End Structure
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure NMCUSTOMDRAW
+        Public hdr As NMHDR
         Public dwDrawStage As Integer
         Public hdc As IntPtr
         Public rc As RECT

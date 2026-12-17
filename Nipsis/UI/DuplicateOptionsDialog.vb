@@ -17,6 +17,7 @@ Public Class DuplicateOptionsDialog
     Private ReadOnly _onlyTypes As New RadioButton With {.AutoSize = True}
     Private ReadOnly _types As New CheckedListBox With {.Width = 520, .Height = 130, .CheckOnClick = True, .IntegralHeight = False, .BorderStyle = BorderStyle.FixedSingle}
     Private ReadOnly _other As New TextBox With {.Width = 300}
+    Private ReadOnly _subfolders As New CheckBox With {.AutoSize = True}
     Private ReadOnly _exclude As New ListBox With {.Width = 420, .Height = 90, .IntegralHeight = False, .BorderStyle = BorderStyle.FixedSingle}
     Private ReadOnly _warn As Label
     Private ReadOnly _error As Label
@@ -83,7 +84,12 @@ Public Class DuplicateOptionsDialog
         otherLbl.Margin = New Padding(0, 6, 6, 0)
         otherHelp.Margin = New Padding(0, 6, 0, 0)
 
-        heading(Lang.Tr("Skip these folders"))
+        heading(Lang.Tr("Folders"))
+        _subfolders.Text = Lang.Tr("Search all subfolders too")
+        line(_subfolders)
+        Dim skipLbl = UiTheme.MakeLabel(Lang.Tr("Skip these folders:"))
+        skipLbl.Margin = New Padding(0, 8, 0, 2)
+        flow.Controls.Add(skipLbl)
         Dim addEx As New FlatButton(Lang.Tr("Add"), ButtonKind.Neutral)
         Dim remEx As New FlatButton(Lang.Tr("Remove"), ButtonKind.Neutral)
         AddHandler addEx.Click, Sub() AddExclude()
@@ -127,6 +133,7 @@ Public Class DuplicateOptionsDialog
             _types.SetItemChecked(i, s.DuplicateTypeGroups.Contains(DirectCast(_types.Items(i), TypeItem).Name))
         Next
         _other.Text = s.DuplicateOtherTypes
+        _subfolders.Checked = s.DuplicateSubfolders
         For Each x In s.DuplicateExclude
             _exclude.Items.Add(x)
         Next
@@ -200,6 +207,7 @@ Public Class DuplicateOptionsDialog
         s.DuplicateTypeGroups = _types.CheckedItems.Cast(Of TypeItem)().Select(Function(t) t.Name).ToList()
         s.DuplicateOtherTypes = _other.Text.Trim()
         s.DuplicateExclude = _exclude.Items.Cast(Of String)().ToList()
+        s.DuplicateSubfolders = _subfolders.Checked
         s.Save()
         DialogResult = DialogResult.OK
         Close()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- Disk Cleaner: after Analyze, "Show files" (or a double-click on an item) lists every file it would delete: name, size, date and folder, biggest first, with search, Open folder and Save list (.txt or .csv). Untick files to keep them this time.
+- Duplicate Files options: "Search all subfolders too" (on by default); off searches only the files directly in the chosen folders.
+- Lists: the readable group titles of 1.5.1 were not drawn because of a 64-bit structure layout mistake; fixed.
+
 ## 1.6.0
 
 - Disk Cleaner: your own items can search a whole drive (e.g. `C:\` for `*.dmp`) or a system folder. Only file types you name are allowed there: every file, and program, system and personal types (exe, dll, sys, documents, pictures...) are refused, and folders are never removed.

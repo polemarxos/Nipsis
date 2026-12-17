@@ -52,6 +52,8 @@ Public Class AppSettings
     Public Property DuplicateFolders As List(Of String)
     ''' <summary>Folders the duplicate finder skips.</summary>
     Public Property DuplicateExclude As New List(Of String)
+    ''' <summary>The duplicate finder also searches every subfolder of the chosen folders.</summary>
+    Public Property DuplicateSubfolders As Boolean = True
     Public Property DuplicateSameName As Boolean
     Public Property DuplicateSameSize As Boolean
     Public Property DuplicateSameTime As Boolean
@@ -67,7 +69,8 @@ Public Class AppSettings
     Public Function DuplicateOptions() As DuplicateOptions
         Dim o As New DuplicateOptions With {.SameName = DuplicateSameName, .SameSize = DuplicateSameSize, .SameTime = DuplicateSameTime,
                                             .SameContent = DuplicateSameContent, .MinBytes = DuplicateMinKB * 1024L,
-                                            .ExcludeFolders = New List(Of String)(DuplicateExclude)}
+                                            .ExcludeFolders = New List(Of String)(DuplicateExclude),
+                                            .IncludeSubfolders = DuplicateSubfolders}
         If DuplicateOnlyTypes Then
             For Each g In DuplicateCore.FileTypeGroups
                 If DuplicateTypeGroups.Contains(g.Name) Then

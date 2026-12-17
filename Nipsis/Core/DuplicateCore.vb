@@ -29,6 +29,8 @@ Public Class DuplicateOptions
     Public Property Extensions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     ''' <summary>Folders (and everything under them) that are skipped.</summary>
     Public Property ExcludeFolders As New List(Of String)
+    ''' <summary>Search inside every subfolder too (False = only the files directly in the chosen folders).</summary>
+    Public Property IncludeSubfolders As Boolean = True
 
     ''' <summary>At least one way of comparing must be on; same content is used when none is.</summary>
     Public ReadOnly Property AnyCriterion As Boolean
@@ -96,9 +98,11 @@ Public Module DuplicateCore
                 If IsExcluded(IO.Path.TrimEndingDirectorySeparator(cur), excluded) Then Continue While
                 Dim di As New DirectoryInfo(cur)
                 Try
-                    For Each sd In di.EnumerateDirectories("*", opts)
-                        pending.Push(sd.FullName)
-                    Next
+                    If o.IncludeSubfolders Then
+                        For Each sd In di.EnumerateDirectories("*", opts)
+                            pending.Push(sd.FullName)
+                        Next
+                    End If
                     For Each fi In di.EnumerateFiles("*", opts)
                         If fi.Length < minSize Then Continue For
                         If o.Extensions.Count > 0 AndAlso Not o.Extensions.Contains(fi.Extension.TrimStart("."c)) Then Continue For
