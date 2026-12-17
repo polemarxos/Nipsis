@@ -9,10 +9,6 @@ Public Class AppSettings
     ''' <summary>0 = follow Windows, 1 = light, 2 = dark.</summary>
     Public Property Theme As Integer = 0
     Public Property CheckForUpdates As Boolean = True
-    ''' <summary>Overwrite passes of the file shredder (1-7). One pass is enough on modern drives.</summary>
-    Public Property ShredPasses As Integer = 1
-    ''' <summary>File shredder method (ShredMethod): 0 quick, 1 zeros, 2 DoD 3 passes, 3 DoD 7 passes, 4 Gutmann.</summary>
-    Public Property ShredMethod As Integer = 0
     ''' <summary>Startup Manager hides entries made by Microsoft.</summary>
     Public Property StartupHideMicrosoft As Boolean = True
     ''' <summary>The start type a service had before Nipsis disabled it ("auto", "delayed-auto", "demand"), by service name.</summary>
@@ -64,8 +60,6 @@ Public Class AppSettings
     Private Sub Fix()
         If CleanerUnchecked Is Nothing Then CleanerUnchecked = New List(Of String)
         If CustomCleanPaths Is Nothing Then CustomCleanPaths = New List(Of String)
-        ShredPasses = Math.Clamp(ShredPasses, 1, 7)
-        ShredMethod = Math.Clamp(ShredMethod, 0, 4)
         If ServiceStartBackup Is Nothing Then ServiceStartBackup = New Dictionary(Of String, String)
         Theme = Math.Clamp(Theme, 0, 2)
         DuplicateMinKB = Math.Clamp(DuplicateMinKB, 0, 1024 * 1024)

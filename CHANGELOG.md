@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- File Shredder and File Encrypter were removed: 7-Zip and WinRAR already encrypt with AES-256, so Nipsis stays focused on cleaning and care. Files encrypted with an earlier Nipsis (.nipsis) can be opened with Nipsis 1.2.0 from the releases page.
+
 ## 1.2.0
 
 - Startup Manager now also shows scheduled tasks that run at startup or sign-in, and services that start automatically (or were disabled), grouped by kind. "Hide Microsoft entries" (on by default) hides the parts of Windows. Services are disabled with "sc config" and get their old start type back when enabled again; they cannot be deleted here.
