@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Disk Cleaner: new items for memory dumps (*.dmp: blue screens, MEMORY.DMP, live kernel reports, program crash dumps), NVIDIA app update downloads (ota-artifacts), NuGet packages, the pip and uv caches, and program caches in .cache.
+- For uv only its download cache is cleaned; the Python versions and tools uv installed stay.
+- AI models in .cache (Hugging Face, PyTorch, Whisper) are kept by the .cache item and have their own item, not ticked by default.
+- You can add your own folders and files to the Disk Cleaner (buttons or drag and drop). System and main personal folders are refused, and the cleaner asks before emptying them.
+
 ## 1.0.1
 
 - Shortcuts Fixer: shortcuts into folders with Greek (or other non-English) names were wrongly shown as broken. The path stored in the shortcut is now read with Windows' own code page, and a shortcut is only reported when its target is surely missing.

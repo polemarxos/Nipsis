@@ -86,19 +86,9 @@ Public Class ShredderPage
         UpdateState()
     End Sub
 
-    ''' <summary>Drive roots, Windows, Program Files and the user profile itself are refused.</summary>
+    ''' <summary>Drive roots, Windows, Program Files, the user profile and its main folders are refused.</summary>
     Private Shared Function IsProtected(p As String) As Boolean
-        Dim full As String = Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))
-        If Path.GetPathRoot(full).TrimEnd("\"c).Equals(full, StringComparison.OrdinalIgnoreCase) Then Return True
-        For Each sf In {Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
-                        Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.ApplicationData,
-                        Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments}
-            Dim f As String = Environment.GetFolderPath(sf)
-            If f <> "" AndAlso Path.TrimEndingDirectorySeparator(f).Equals(full, StringComparison.OrdinalIgnoreCase) Then Return True
-            If (sf = Environment.SpecialFolder.Windows OrElse sf = Environment.SpecialFolder.ProgramFiles OrElse sf = Environment.SpecialFolder.ProgramFilesX86) _
-               AndAlso f <> "" AndAlso full.StartsWith(f & "\", StringComparison.OrdinalIgnoreCase) Then Return True
-        Next
-        Return False
+        Return CleanerCore.IsProtectedPath(p)
     End Function
 
     Private Async Sub Shred()

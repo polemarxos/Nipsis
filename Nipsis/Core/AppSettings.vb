@@ -13,6 +13,8 @@ Public Class AppSettings
     Public Property ShredPasses As Integer = 1
     ''' <summary>Ids of the cleaner items that are not ticked.</summary>
     Public Property CleanerUnchecked As New List(Of String)
+    ''' <summary>Folders and files the user added to the Disk Cleaner.</summary>
+    Public Property CustomCleanPaths As New List(Of String)
     ''' <summary>Smallest file the duplicate finder looks at, in KB.</summary>
     Public Property DuplicateMinKB As Integer = 1
 
@@ -55,6 +57,7 @@ Public Class AppSettings
 
     Private Sub Fix()
         If CleanerUnchecked Is Nothing Then CleanerUnchecked = New List(Of String)
+        If CustomCleanPaths Is Nothing Then CustomCleanPaths = New List(Of String)
         ShredPasses = Math.Clamp(ShredPasses, 1, 7)
         Theme = Math.Clamp(Theme, 0, 2)
         DuplicateMinKB = Math.Clamp(DuplicateMinKB, 0, 1024 * 1024)

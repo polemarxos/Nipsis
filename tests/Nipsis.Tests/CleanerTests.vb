@@ -68,4 +68,85 @@ Public Class CleanerTests
         Dim ids = CleanerCore.DefaultTargets().Select(Function(t) t.Id).ToList()
         Assert.Equal(ids.Count, ids.Distinct().Count())
     End Sub
+    <Fact>
+    Public Sub EachFolderCanHaveItsOwnPatternAndDepth()
+        Using d As New TestDir()
+            d.File("Windows/MEMORY.DMP", "12345")
+            d.File("Windows/other.log", "x")
+            d.File("Windows/System32/MEMORY.DMP", "x")       ' "top": subfolders are not searched
+            d.File("Crash/app.exe.123.dmp", "123")
+            d.File("Crash/notes.txt", "x")
+            Dim t As New CleanTarget With {.Id = "t", .Name = "t",
+                .Folders = {Path.Combine(d.Path, "Windows") & "|MEMORY.DMP|top", Path.Combine(d.Path, "Crash") & "|*.dmp"}.ToList()}
+            Dim scan = CleanerCore.Scan(t)
+            Assert.Equal(2, scan.Files.Count)
+            Assert.Equal(8, scan.Bytes)
+            CleanerCore.Clean(scan)
+            Assert.True(File.Exists(Path.Combine(d.Path, "Windows", "System32", "MEMORY.DMP")))
+            Assert.True(File.Exists(Path.Combine(d.Path, "Crash", "notes.txt")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ExcludedSubfoldersAreKept()
+        Using d As New TestDir()
+            d.File(".cache/pip-tool/a.bin", "aa")
+            d.File(".cache/top.bin", "t")
+            Dim model = d.File(".cache/huggingface/hub/model.safetensors", "model")
+            Dim t As New CleanTarget With {.Id = "t", .Name = "t", .Folders = {Path.Combine(d.Path, ".cache")}.ToList(),
+                                           .ExcludeFolders = CleanerCore.AiModelFolders.ToList()}
+            Dim scan = CleanerCore.Scan(t)
+            Assert.Equal(2, scan.Files.Count)
+            CleanerCore.Clean(scan)
+            Assert.True(File.Exists(model))
+            Assert.False(Directory.Exists(Path.Combine(d.Path, ".cache", "pip-tool")))
+            Assert.True(Directory.Exists(Path.Combine(d.Path, ".cache")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub UvKeepsItsPythonsAndTools()
+        Dim uv = CleanerCore.DefaultTargets().First(Function(x) x.Id = "uv")
+        Assert.Single(uv.Folders)
+        Assert.EndsWith("uv\cache", uv.Folders(0))
+    End Sub
+
+    <Fact>
+    Public Sub CustomFolderIsEmptiedButKept()
+        Using d As New TestDir()
+            Dim folder = Path.Combine(d.Path, "Mine")
+            d.File("Mine/a.txt", "a")
+            d.File("Mine/sub/b.txt", "bb")
+            Dim t = CleanerCore.CustomTarget(folder)
+            Assert.True(t.IsCustom)
+            Dim scan = CleanerCore.Scan(t)
+            Assert.Equal(2, scan.Files.Count)
+            CleanerCore.Clean(scan)
+            Assert.True(Directory.Exists(folder))
+            Assert.Empty(Directory.GetFileSystemEntries(folder))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CustomFileOnlyThatFile()
+        Using d As New TestDir()
+            Dim f = d.File("Logs/big.log", "12345")
+            Dim other = d.File("Logs/keep.log", "1")
+            Dim scan = CleanerCore.Scan(CleanerCore.CustomTarget(f))
+            Assert.Single(scan.Files)
+            CleanerCore.Clean(scan)
+            Assert.False(File.Exists(f))
+            Assert.True(File.Exists(other))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub SystemAndMainFoldersAreProtected()
+        Assert.True(CleanerCore.IsProtectedPath(Path.GetPathRoot(Path.GetTempPath())))
+        Assert.True(CleanerCore.IsProtectedPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+        Assert.True(CleanerCore.IsProtectedPath(""))
+        Using d As New TestDir()
+            Assert.False(CleanerCore.IsProtectedPath(Path.Combine(d.Path, "anything")))
+        End Using
+    End Sub
 End Class
