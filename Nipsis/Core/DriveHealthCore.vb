@@ -110,16 +110,21 @@ Public Module DriveHealthCore
                 Exit For
             End If
         Next
-        ' errors: replaced (5), waiting (197) and unreadable (198) sectors, as HWiNFO and CrystalDiskInfo warn about
+        ' errors: replaced sectors (5), reads the drive could not correct (187, what Samsung Magician shows as
+        ' "Uncorrectable Error Count"), sectors waiting for replacement (197) and unreadable sectors (198).
+        ' 195 (ECC error rate) is not added: on Samsung drives it repeats the 187 count.
         Dim bad As Long = 0
         Dim any As Boolean = False
-        For Each id In {5, 197, 198}
+        For Each id In {5, 187, 197, 198}
             If attrs.TryGetValue(id, a) Then
-                bad += a.Raw And &HFFFFL
+                bad += a.Raw And &HFFFFFFFFL
                 any = True
             End If
         Next
         If any Then d.Errors = bad
+        If attrs.TryGetValue(187, a) AndAlso (a.Raw And &HFFFFFFFFL) > 0 Then
+            d.Notes.Add(String.Format("NOTE187|{0}", a.Raw And &HFFFFFFFFL))
+        End If
         If attrs.ContainsKey(5) AndAlso (attrs(5).Raw And &HFFFFFFFFL) > 0 Then d.Notes.Add("Some sectors were replaced by spares (reallocated).")
         If attrs.ContainsKey(197) AndAlso (attrs(197).Raw And &HFFFFFFFFL) > 0 Then d.Notes.Add("Some sectors could not be read and wait for replacement.")
         ' how much life is left: the first of these wear attributes the drive has (normalised 100 = new)

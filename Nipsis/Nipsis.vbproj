@@ -11,7 +11,7 @@
     <OptionStrict>Off</OptionStrict>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.5.1</Version>
+    <Version>1.5.2</Version>
     <Product>Nipsis</Product>
     <Description>Nipsis - PC cleaning and maintenance tools</Description>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>

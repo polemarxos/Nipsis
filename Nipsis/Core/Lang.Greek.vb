@@ -442,6 +442,7 @@ Partial Public Module Lang
         {"only this folder", "μόνο αυτός ο φάκελος"},
         {"only the subfolders", "μόνο οι υποφάκελοι"},
         {"Life left", "Υπόλοιπη ζωή"},
+        {"The drive has reported {0} reads it could not correct (SMART 187, ""Uncorrectable Error Count"" in Samsung Magician). Data in those places may have been lost. If the number keeps growing, back up your files and plan a replacement.", "Ο δίσκος έχει αναφέρει {0} αναγνώσεις που δεν μπόρεσε να διορθώσει (SMART 187, ""Uncorrectable Error Count"" στο Samsung Magician). Τα δεδομένα σε εκείνα τα σημεία μπορεί να χάθηκαν. Αν ο αριθμός συνεχίζει να ανεβαίνει, κρατήστε αντίγραφα ασφαλείας και σχεδιάστε αντικατάσταση."},
         {"Running... {0} %", "Εκτελείται... {0} %"},
         {"Running {0}... {1} %", "Εκτελείται: {0}... {1} %"},
         {"The drive reports errors it could not correct. Keep a backup of your files.", "Ο δίσκος αναφέρει σφάλματα που δεν μπόρεσε να διορθώσει. Κρατήστε αντίγραφο ασφαλείας των αρχείων σας."}

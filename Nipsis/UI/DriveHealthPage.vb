@@ -58,7 +58,7 @@ Public Class DriveHealthPage
                 it.SubItems(8).ForeColor = UiTheme.Warn
                 If d.Notes.Count = 0 Then d.Notes.Add("The drive reports errors it could not correct. Keep a backup of your files.")
             End If
-            it.ToolTipText = String.Join(Environment.NewLine, d.Notes.Select(Function(n) Lang.Tr(n)))
+            it.ToolTipText = String.Join(Environment.NewLine, d.Notes.Select(Function(n) NoteText(n)))
             _list.Items.Add(it)
         Next
         _list.EndUpdate()
@@ -102,6 +102,16 @@ Public Class DriveHealthPage
         Return Lang.Tr("{0} years", (days / 365.0).ToString("0.0", If(Lang.IsGreek, Globalization.CultureInfo.GetCultureInfo("el-GR"), Globalization.CultureInfo.InvariantCulture)))
     End Function
 
+    ''' <summary>A note in the app's language; "NOTE187|count" carries a number.</summary>
+    Private Shared Function NoteText(n As String) As String
+        If n.StartsWith("NOTE187|") Then
+            Dim count As Long = 0
+            Long.TryParse(n.Substring(8), count)
+            Return Lang.Tr("The drive has reported {0} reads it could not correct (SMART 187, ""Uncorrectable Error Count"" in Samsung Magician). Data in those places may have been lost. If the number keeps growing, back up your files and plan a replacement.", Fmt.Number(count))
+        End If
+        Return Lang.Tr(n)
+    End Function
+
     Private Sub ShowNotes()
         Dim it = _list.SelectedItems.Cast(Of ListViewItem)().FirstOrDefault(Function(i) i IsNot Nothing)
         If it Is Nothing Then
@@ -113,7 +123,7 @@ Public Class DriveHealthPage
             _notes.Text = Lang.Tr("{0}: nothing to worry about.", it.Text)
             _notes.ForeColor = UiTheme.SubText
         Else
-            _notes.Text = it.Text & ": " & String.Join(" ", d.Notes.Select(Function(n) Lang.Tr(n)))
+            _notes.Text = it.Text & ": " & String.Join(" ", d.Notes.Select(Function(n) NoteText(n)))
             _notes.ForeColor = If(d.Health = "Unhealthy", UiTheme.Danger, UiTheme.Warn)
         End If
     End Sub

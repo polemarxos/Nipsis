@@ -32,7 +32,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 | Tool | What it does |
 |---|---|
 | **Windows Repair** | Windows' own check and repair tools with their output shown live: DISM CheckHealth, ScanHealth and RestoreHealth, SFC /scannow, CHKDSK /scan of the Windows drive, and the component store analysis and cleanup (old versions of updated Windows parts, without `/ResetBase`, so installed updates stay installed). Ticked items run one after the other; each result is explained. |
-| **Drive Health** | For every drive: Windows' health verdict, temperature, how much of an SSD's rated life is left, total data written and read, power-on time and uncorrected errors (errors the drive fixed by itself are normal and not counted). Read from Windows' storage view, the NVMe health log of NVMe drives and the SMART attributes of SATA drives. Nothing on the drives is changed. |
+| **Drive Health** | For every drive: Windows' health verdict, temperature, how much of an SSD's rated life is left, total data written and read, power-on time and errors the drive could not correct (uncorrectable reads, reallocated, pending and unreadable sectors). Read from Windows' storage view, the NVMe health log of NVMe drives and the SMART attributes of SATA drives. Nothing on the drives is changed. |
 
 ### Files
 

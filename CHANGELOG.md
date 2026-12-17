@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+
+- Drive Health: "Uncorrectable Error Count" (SMART 187) is counted in Errors again, as Samsung Magician shows it, with a note explaining it. 1.5.1 had wrongly left it out. ECC error rate (195) and cable errors (199) are not added.
+
 ## 1.5.1
 
 - Drive Health: shows Life left instead of Life used. Errors now count only errors the drive could not correct and bad sectors (reallocated, pending, uncorrectable), like HWiNFO; corrected read errors made a healthy Samsung 870 EVO look faulty. Temperature of Samsung SATA SSDs (attribute 190). SMART is also read through the older SMART call when a controller refuses ATA pass-through.
