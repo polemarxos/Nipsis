@@ -125,23 +125,41 @@ Public Class CleanerPage
         _remove.Enabled = False
     End Sub
 
-    ''' <summary>Remembers which items are ticked (only the ones that differ from the default).</summary>
+    ''' <summary>
+    ''' Remembers whether an item is ticked (only when it differs from its default). Only the item that changed is
+    ''' looked at: while Windows builds the list it reports each tick before all rows exist, so going through the
+    ''' whole list here could meet rows that are not there yet.
+    ''' </summary>
     Private Sub OnChecked(sender As Object, e As ItemCheckedEventArgs)
         If _filling Then Return
+        Dim t = TryCast(e.Item?.Tag, CleanTarget)
+        If t Is Nothing Then Return
         Dim s = AppSettings.Current
-        s.CleanerUnchecked.Clear()
-        For Each it As ListViewItem In _list.Items
-            Dim t = DirectCast(it.Tag, CleanTarget)
-            If it.Checked <> t.CheckedByDefault Then s.CleanerUnchecked.Add(If(it.Checked, "+" & t.Id, t.Id))
-        Next
-        s.Save()
+        s.CleanerUnchecked.Remove(t.Id)
+        s.CleanerUnchecked.Remove("+" & t.Id)
+        If e.Item.Checked <> t.CheckedByDefault Then s.CleanerUnchecked.Add(If(e.Item.Checked, "+" & t.Id, t.Id))
+        s.Save()                ' writes only when something really changed
         UpdateTotal()
     End Sub
+
+    ''' <summary>The rows of the list that exist and belong to a cleaner item.</summary>
+    Private Function Rows() As List(Of ListViewItem)
+        Dim l As New List(Of ListViewItem)
+        For i As Integer = 0 To _list.Items.Count - 1
+            Dim it As ListViewItem = Nothing
+            Try
+                it = _list.Items(i)
+            Catch
+            End Try
+            If it IsNot Nothing AndAlso TypeOf it.Tag Is CleanTarget Then l.Add(it)
+        Next
+        Return l
+    End Function
 
     Private Sub UpdateTotal()
         If _scans.Count = 0 Then Return
         Dim total As Long = 0
-        For Each it As ListViewItem In _list.Items
+        For Each it In Rows()
             Dim r As CleanScanResult = Nothing
             If it.Checked AndAlso _scans.TryGetValue(DirectCast(it.Tag, CleanTarget).Id, r) Then total += r.Bytes
         Next
@@ -151,7 +169,7 @@ Public Class CleanerPage
 
     Private Async Sub Analyze()
         _scans.Clear()
-        Dim checkedTargets = _list.Items.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, CleanTarget)).ToList()
+        Dim checkedTargets = Rows().Select(Function(i) DirectCast(i.Tag, CleanTarget)).ToList()
         Dim ok = Await RunAsync(Sub(ct)
                                     For Each t In checkedTargets
                                         SetStatus(Lang.Tr("Checking {0}...", Lang.Tr(t.Name)))
@@ -161,7 +179,7 @@ Public Class CleanerPage
                                         End SyncLock
                                     Next
                                 End Sub, Lang.Tr("Analyzing..."))
-        For Each it As ListViewItem In _list.Items
+        For Each it In Rows()
             Dim t = DirectCast(it.Tag, CleanTarget)
             Dim r As CleanScanResult = Nothing
             If _scans.TryGetValue(t.Id, r) Then
@@ -181,7 +199,7 @@ Public Class CleanerPage
 
     Private Async Sub Clean()
         Dim chosen As New List(Of CleanScanResult)
-        For Each it As ListViewItem In _list.Items
+        For Each it In Rows()
             Dim r As CleanScanResult = Nothing
             If it.Checked AndAlso _scans.TryGetValue(DirectCast(it.Tag, CleanTarget).Id, r) AndAlso r.Bytes > 0 Then chosen.Add(r)
         Next
@@ -203,7 +221,7 @@ Public Class CleanerPage
         Log.Write("Disk Cleaner freed " & freed & " bytes (" & failed & " files in use)")
         _scans.Clear()
         _clean.Enabled = False
-        For Each it As ListViewItem In _list.Items
+        For Each it In Rows()
             it.SubItems(1).Text = ""
             it.SubItems(2).Text = Lang.Tr(DirectCast(it.Tag, CleanTarget).Description)
             it.ForeColor = UiTheme.Text

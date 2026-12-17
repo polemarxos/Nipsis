@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Fixed: Disk Cleaner showed "Object reference not set to an instance of an object" at start and when ticking items. While Windows builds the list it reports each tick before all rows exist; Nipsis now only looks at the item that changed.
+
 ## 1.1.1
 
 - Fixed: Nipsis 1.0.1 and 1.1.0 closed at start with "Object reference not set to an instance of an object". The lists tried to resize their last column before they had any columns.

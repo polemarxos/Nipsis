@@ -81,7 +81,7 @@ Public Class DuplicatesPage
         Dim n As Integer = _list.CheckedItems.Count
         _delete.Enabled = n > 0 AndAlso Not IsBusy
         If n > 0 Then
-            Dim total As Long = _list.CheckedItems.Cast(Of ListViewItem)().Sum(Function(i) DirectCast(i.Tag, FileEntry).Size)
+            Dim total As Long = _list.CheckedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing AndAlso TypeOf i.Tag Is FileEntry).Sum(Function(i) DirectCast(i.Tag, FileEntry).Size)
             SetStatus(Lang.Tr("{0} copies ticked ({1}).", n, Fmt.Bytes(total)), UiTheme.Accent)
         End If
     End Sub
