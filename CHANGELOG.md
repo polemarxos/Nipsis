@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Shortcuts Fixer: shortcuts into folders with Greek (or other non-English) names were wrongly shown as broken. The path stored in the shortcut is now read with Windows' own code page, and a shortcut is only reported when its target is surely missing.
+- The lists no longer show a light strip at the right end of their header in the dark theme.
+
 ## 1.0.0
 
 - First version of Nipsis, in Greek and English, with a light and a dark theme.

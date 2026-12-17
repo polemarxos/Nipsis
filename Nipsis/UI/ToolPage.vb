@@ -219,6 +219,39 @@ Public Class DoubleBufferedListView
         Dim r As New Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height)
         TextRenderer.DrawText(e.Graphics, e.Header.Text, UiTheme.SmallFont, r, UiTheme.SubText, flags)
     End Sub
+    ''' <summary>
+    ''' The last column fills the rest of the width, so no empty, light header strip is left on the right
+    ''' (Windows draws that part itself, outside the owner-drawn columns).
+    ''' </summary>
+    Private _filling As Boolean
+    Private Sub FillLastColumn()
+        If _filling OrElse Columns.Count = 0 OrElse Not IsHandleCreated Then Return
+        _filling = True
+        Try
+            Dim others As Integer = 0
+            For i As Integer = 0 To Columns.Count - 2
+                others += Columns(i).Width
+            Next
+            Dim last = Columns(Columns.Count - 1)
+            If last.Tag Is Nothing Then last.Tag = last.Width          ' the width it was made with is its minimum
+            Dim want As Integer = Math.Max(CInt(last.Tag), ClientSize.Width - others)
+            If last.Width <> want Then last.Width = want
+        Finally
+            _filling = False
+        End Try
+    End Sub
+    Protected Overrides Sub OnHandleCreated(e As EventArgs)
+        MyBase.OnHandleCreated(e)
+        BeginInvoke(Sub() FillLastColumn())
+    End Sub
+    Protected Overrides Sub OnResize(e As EventArgs)
+        MyBase.OnResize(e)
+        FillLastColumn()
+    End Sub
+    Protected Overrides Sub OnColumnWidthChanged(e As ColumnWidthChangedEventArgs)
+        MyBase.OnColumnWidthChanged(e)
+        If e.ColumnIndex < Columns.Count - 1 Then FillLastColumn()
+    End Sub
     Protected Overrides Sub OnDrawItem(e As DrawListViewItemEventArgs)
         e.DrawDefault = True
     End Sub

@@ -12,6 +12,13 @@ Public Class LnkInfo
     Public Property IsNetwork As Boolean
     ''' <summary>An "advertised" Windows Installer shortcut: it points to the installer, not to a file.</summary>
     Public Property IsAdvertised As Boolean
+    ''' <summary>The path relative to the shortcut's own folder (stored in Unicode), when the shortcut has one.</summary>
+    Public Property RelativePath As String = ""
+    ''' <summary>
+    ''' True when the target path came only from the shortcut's ANSI text and holds non-English letters. Its exact
+    ''' spelling then depends on the code page of the PC that made the shortcut, so it is not fully certain.
+    ''' </summary>
+    Public Property TargetFromAnsi As Boolean
 End Class
 
 Public Class BrokenShortcut
@@ -61,11 +68,17 @@ Public Module ShortcutsCore
                     If suffixU > 0 Then suffix = ReadZString(data, start + suffixU, True)
                 End If
                 If (liFlags And 1UI) <> 0 Then
-                    If localPath = "" Then localPath = ReadZString(data, start + localOff, False)
+                    If localPath = "" Then
+                        localPath = ReadZString(data, start + localOff, False)
+                        If HasHighBytes(data, start + localOff) Then info.TargetFromAnsi = True
+                    End If
                     If volOff > 0 Then info.DriveType = CInt(BitConverter.ToUInt32(data, start + volOff + 4))
                 End If
                 If (liFlags And 2UI) <> 0 Then info.IsNetwork = True
-                If suffix = "" AndAlso suffixOff > 0 Then suffix = ReadZString(data, start + suffixOff, False)
+                If suffix = "" AndAlso suffixOff > 0 Then
+                    suffix = ReadZString(data, start + suffixOff, False)
+                    If HasHighBytes(data, start + suffixOff) Then info.TargetFromAnsi = True
+                End If
                 info.TargetPath = localPath & suffix
                 pos = start + size
             End If
@@ -73,6 +86,7 @@ Public Module ShortcutsCore
             If (flags And HasName) <> 0 Then ReadCounted(data, pos, uni)
             Dim relative As String = ""
             If (flags And HasRelativePath) <> 0 Then relative = ReadCounted(data, pos, uni)
+            info.RelativePath = relative
             If (flags And HasWorkingDir) <> 0 Then info.WorkingDir = ReadCounted(data, pos, uni)
             If (flags And HasArguments) <> 0 Then info.Arguments = ReadCounted(data, pos, uni)
             If (flags And HasIconLocation) <> 0 Then ReadCounted(data, pos, uni)
@@ -84,7 +98,10 @@ Public Module ShortcutsCore
                 Dim sig As UInteger = BitConverter.ToUInt32(data, pos + 4)
                 If sig = &HA0000001UI AndAlso blockSize >= &H314 AndAlso info.TargetPath = "" Then
                     Dim envTarget As String = ReadZString(data, pos + 8 + 260, True)
-                    If envTarget = "" Then envTarget = ReadZString(data, pos + 8, False)
+                    If envTarget = "" Then
+                        envTarget = ReadZString(data, pos + 8, False)
+                        If HasHighBytes(data, pos + 8) Then info.TargetFromAnsi = True
+                    End If
                     info.TargetPath = envTarget
                 End If
                 pos += blockSize
@@ -109,14 +126,61 @@ Public Module ShortcutsCore
         While i < data.Length AndAlso data(i) <> 0
             i += 1
         End While
-        Return Encoding.Latin1.GetString(data, offset, i - offset)
+        Return Ansi.GetString(data, offset, i - offset)
     End Function
+
+    ''' <summary>True when the bytes hold letters outside plain English (A-Z), whose meaning depends on the code page.</summary>
+    Private Function HasHighBytes(data As Byte(), offset As Integer) As Boolean
+        Dim i As Integer = offset
+        While i > 0 AndAlso i < data.Length AndAlso data(i) <> 0
+            If data(i) >= 128 Then Return True
+            i += 1
+        End While
+        Return False
+    End Function
+
+    <System.Runtime.InteropServices.DllImport("kernel32.dll")>
+    Private Function GetACP() As Integer
+    End Function
+
+    ''' <summary>Windows' "ANSI" code page (1253 on Greek Windows); the tests can set it.</summary>
+    Public Property AnsiCodePage As Integer = 0
+
+    Private _ansi As Encoding
+    Private _ansiPage As Integer = -1
+
+    ''' <summary>
+    ''' The encoding Windows used for the shortcut's ANSI text. Reading it as Latin-1 turned Greek folder names
+    ''' into "ÐÑÏÃÑÁÌÌÁÔÁ" and made good shortcuts look broken.
+    ''' </summary>
+    Private ReadOnly Property Ansi As Encoding
+        Get
+            Dim page As Integer = AnsiCodePage
+            If page = 0 Then
+                Try
+                    If OperatingSystem.IsWindows() Then page = GetACP()
+                Catch
+                End Try
+            End If
+            If page = 0 Then page = 1252
+            If _ansi Is Nothing OrElse page <> _ansiPage Then
+                Try
+                    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+                    _ansi = Encoding.GetEncoding(page)
+                Catch
+                    _ansi = Encoding.Latin1
+                End Try
+                _ansiPage = page
+            End If
+            Return _ansi
+        End Get
+    End Property
 
     Private Function ReadCounted(data As Byte(), ByRef pos As Integer, unicode As Boolean) As String
         Dim count As Integer = BitConverter.ToUInt16(data, pos)
         pos += 2
         Dim bytes As Integer = If(unicode, count * 2, count)
-        Dim s As String = If(unicode, Encoding.Unicode.GetString(data, pos, bytes), Encoding.Latin1.GetString(data, pos, bytes))
+        Dim s As String = If(unicode, Encoding.Unicode.GetString(data, pos, bytes), Ansi.GetString(data, pos, bytes))
         pos += bytes
         Return s
     End Function
@@ -125,16 +189,24 @@ Public Module ShortcutsCore
     ''' True only when the target surely does not exist: on a local fixed drive that is present.
     ''' Network, removable and CD targets, shell items (Control Panel...) and installer shortcuts are never reported.
     ''' </summary>
-    Public Function IsBroken(info As LnkInfo) As Boolean
+    Public Function IsBroken(info As LnkInfo, Optional linkPath As String = "") As Boolean
         If info Is Nothing OrElse info.IsAdvertised OrElse info.IsNetwork Then Return False
         If info.DriveType = 2 OrElse info.DriveType = 4 OrElse info.DriveType = 5 Then Return False
         Dim target As String = Environment.ExpandEnvironmentVariables(info.TargetPath).Trim()
         If target = "" OrElse target.Contains("%"c) OrElse target.StartsWith("\\") Then Return False
+        ' "?" = a letter the code page could not show: the real name is unknown, so don't guess
+        If target.Contains("?"c) OrElse target.Contains(ChrW(&HFFFD)) Then Return False
         If Not Path.IsPathRooted(target) Then Return False
         Try
             Dim root As String = Path.GetPathRoot(target)
             If String.IsNullOrEmpty(root) OrElse Not Directory.Exists(root) Then Return False   ' drive not connected
-            Return Not File.Exists(target) AndAlso Not Directory.Exists(target)
+            If File.Exists(target) OrElse Directory.Exists(target) Then Return False
+            ' the relative path is stored in Unicode: if it leads to the file, the shortcut works
+            If info.RelativePath <> "" AndAlso linkPath <> "" Then
+                Dim rel As String = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(linkPath), info.RelativePath))
+                If File.Exists(rel) OrElse Directory.Exists(rel) Then Return False
+            End If
+            Return True
         Catch
             Return False
         End Try
@@ -170,7 +242,7 @@ Public Module ShortcutsCore
                         info = ReadLnk(File.ReadAllBytes(f))
                     Catch
                     End Try
-                    If IsBroken(info) Then
+                    If IsBroken(info, f) Then
                         result.Add(New BrokenShortcut With {.LinkPath = f, .TargetPath = info.TargetPath, .Location = kv.Value})
                     End If
                 Next
