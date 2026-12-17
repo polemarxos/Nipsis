@@ -142,10 +142,8 @@ Public Class CleanerPage
         For Each p In paths
             If Not IO.File.Exists(p) AndAlso Not IO.Directory.Exists(p) Then Continue For
             Dim full As String = IO.Path.TrimEndingDirectorySeparator(IO.Path.GetFullPath(p))
-            If CleanerCore.IsProtectedPath(full) Then
-                MessageBox.Show(FindForm(), Lang.Tr("{0} is a system or personal main folder, so it cannot be emptied by the cleaner.", full), "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Continue For
-            End If
+            ' a drive or system folder is allowed only through the editor (which asks for the file types)
+            If CleanerCore.IsProtectedPath(full) AndAlso paths.Count > 1 Then Continue For
             ok.Add(full)
         Next
         If ok.Count = 0 Then Return

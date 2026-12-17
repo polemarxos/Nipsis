@@ -251,4 +251,34 @@ Public Class CleanerTests
         Assert.Empty(CleanerCore.SplitPatterns("*.*"))
         Assert.Empty(CleanerCore.SplitPatterns(""))
     End Sub
+    <Fact>
+    Public Sub WholeDriveOnlyWithNamedTypes()
+        Assert.Equal("", CleanerCore.ProtectedFilterProblem("*.dmp"))
+        Assert.Equal("", CleanerCore.ProtectedFilterProblem("*.dmp|*.tmp|*.etl"))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem("*.*"))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem(""))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem("*.dll"))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem("*.dmp|*.exe"))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem("*.d*"))
+        Assert.NotEqual("", CleanerCore.ProtectedFilterProblem("report*"))
+    End Sub
+
+    <Fact>
+    Public Sub SettingsExportAndImport()
+        Using d As New TestDir()
+            Dim s As New AppSettings With {.Theme = 2, .Language = "el", .DuplicateFolders = New List(Of String) From {"D:\Photos"}}
+            s.CustomCleanEntries.Add(New CustomCleanEntry With {.Path = "C:\", .Include = "*.dmp", .Name = "Dmp"})
+            Dim f = Path.Combine(d.Path, "backup.json")
+            s.ExportTo(f)
+            Dim back = AppSettings.ImportFrom(f)
+            Assert.Equal(2, back.Theme)
+            Assert.Equal("el", back.Language)
+            Assert.Equal("*.dmp", Assert.Single(back.CustomCleanEntries).Include)
+            Assert.Equal({"D:\Photos"}, back.DuplicateFolders)
+            File.WriteAllText(f, "{""Something"": 1}")
+            Assert.Throws(Of InvalidDataException)(Function() AppSettings.ImportFrom(f))
+            File.WriteAllText(f, "not json")
+            Assert.Throws(Of InvalidDataException)(Function() AppSettings.ImportFrom(f))
+        End Using
+    End Sub
 End Class

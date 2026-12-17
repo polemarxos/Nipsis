@@ -147,6 +147,49 @@ Public Class AppSettings
         If Language Is Nothing Then Language = ""
     End Sub
 
+    ''' <summary>Saves every setting of Nipsis to a backup file the user chose.</summary>
+    Public Sub ExportTo(target As String)
+        Fix()
+        Dim root As New Dictionary(Of String, Object) From {
+            {"App", "Nipsis"}, {"Version", GetType(AppSettings).Assembly.GetName().Version.ToString(3)},
+            {"Exported", DateTime.Now.ToString("yyyy-MM-dd HH:mm")}, {"Settings", Me}}
+        File.WriteAllText(target, JsonSerializer.Serialize(root, Json))
+    End Sub
+
+    ''' <summary>
+    ''' Reads a backup made by ExportTo (or a plain settings.json). Throws InvalidDataException when the file is not
+    ''' a Nipsis settings backup.
+    ''' </summary>
+    Public Shared Function ImportFrom(source As String) As AppSettings
+        Dim text As String = File.ReadAllText(source)
+        Dim s As AppSettings = Nothing
+        Try
+            Using doc = JsonDocument.Parse(text)
+                Dim r = doc.RootElement
+                If r.ValueKind <> JsonValueKind.Object Then Throw New InvalidDataException()
+                Dim inner As JsonElement
+                If r.TryGetProperty("Settings", inner) AndAlso inner.ValueKind = JsonValueKind.Object Then
+                    Dim app As JsonElement
+                    If Not r.TryGetProperty("App", app) OrElse app.GetString() <> "Nipsis" Then Throw New InvalidDataException()
+                    s = inner.Deserialize(Of AppSettings)(Json)
+                ElseIf r.TryGetProperty("Theme", inner) AndAlso r.TryGetProperty("CleanerUnchecked", inner) Then
+                    s = r.Deserialize(Of AppSettings)(Json)
+                End If
+            End Using
+        Catch ex As JsonException
+            Throw New InvalidDataException("Not a Nipsis settings file.", ex)
+        End Try
+        If s Is Nothing Then Throw New InvalidDataException("Not a Nipsis settings file.")
+        s.Fix()
+        Return s
+    End Function
+
+    ''' <summary>Makes imported settings the current ones and saves them.</summary>
+    Public Shared Sub ReplaceCurrent(s As AppSettings)
+        _current = s
+        s.Save()
+    End Sub
+
     ''' <summary>Writes the file only when its content really changed (no needless disk writes).</summary>
     Public Sub Save()
         Try

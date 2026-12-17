@@ -15,7 +15,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 
 | Tool | What it does |
 |---|---|
-| **Disk Cleaner** | Frees space from temporary files (only older than a day), the thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (`*.dmp`), graphics shader caches and the Recycle Bin; NVIDIA app update downloads (`ota-artifacts`); developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart); and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox (a browser has to be closed first; history, passwords and cookies are never touched). You can add your own folders and files and edit them later: which files to delete (e.g. `*.tmp|*.log`) and which to keep, this folder and/or its subfolders, only files older than N days, whether to remove folders left empty, and whether to send the files to the Recycle Bin instead of deleting them. System and main personal folders are refused. A file found by two items is counted once. |
+| **Disk Cleaner** | Frees space from temporary files (only older than a day), the thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (`*.dmp`), graphics shader caches and the Recycle Bin; NVIDIA app update downloads (`ota-artifacts`); developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart); and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox (a browser has to be closed first; history, passwords and cookies are never touched). You can add your own folders and files and edit them later: which files to delete (e.g. `*.tmp|*.log`) and which to keep, this folder and/or its subfolders, only files older than N days, whether to remove folders left empty, and whether to send the files to the Recycle Bin instead of deleting them. A whole drive (e.g. `C:\` with `*.dmp`) or a system folder can be searched too, but only for file types you name: every file, and program, system and personal file types (exe, dll, sys, documents, pictures...) are refused there, and no folders are removed. A file found by two items is counted once. |
 | **Shortcuts Fixer** | Finds shortcuts on the desktop, in the Start menu and in Quick Launch whose program or file no longer exists, in folders with names in any language. Shortcuts to network places, USB sticks and installer shortcuts are never reported. Removed shortcuts go to the Recycle Bin. |
 | **Uninstall Manager** | The installed programs (as in Windows' "Installed apps") with publisher, version, size and install date, a search box and an option to hide updates and system components. Runs each program's own uninstaller (Windows Installer programs are removed, not repaired), then looks for what it left behind: folders with the program's name in Program Files, ProgramData, AppData and the Start menu, and registry keys with its name. Folders go to the Recycle Bin; registry keys are saved as `.reg` files in `%AppData%\Nipsis\backups` before they are deleted. Folders another installed program still uses are never offered. |
 
@@ -44,7 +44,11 @@ are backed up before they are removed, and nothing permanent happens without ask
 Every list has **Select all / Select none** and can be sorted by clicking a column header. Nipsis writes to the disk
 only when something changes, which keeps SSD wear to a minimum.
 
-### Updates of Nipsis itself
+### Settings backup
+
+Settings has **Export settings** and **Import settings**: one .json file with everything you set in Nipsis (language, theme, ticks, your own cleaner items, duplicate finder folders and options, ignored updates, hidden entries, the start types of services you turned off). Importing replaces the current settings and restarts Nipsis.
+
+## Updates of Nipsis itself
 
 At start Nipsis checks GitHub Releases for a newer version (this can be turned off in Settings). When there is one, a
 button appears at the bottom left; the update is downloaded, its SHA-256 is checked against the release, and it

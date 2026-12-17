@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- Disk Cleaner: your own items can search a whole drive (e.g. `C:\` for `*.dmp`) or a system folder. Only file types you name are allowed there: every file, and program, system and personal types (exe, dll, sys, documents, pictures...) are refused, and folders are never removed.
+- Settings: Export settings and Import settings, one backup file with everything you set in Nipsis. Importing restarts Nipsis.
+
 ## 1.5.2
 
 - Drive Health: "Uncorrectable Error Count" (SMART 187) is counted in Errors again, as Samsung Magician shows it, with a note explaining it. 1.5.1 had wrongly left it out. ECC error rate (195) and cable errors (199) are not added.

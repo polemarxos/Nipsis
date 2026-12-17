@@ -157,8 +157,35 @@ Public Module CleanerCore
             t.Includes = SplitPatterns(e.Include)
             t.Excludes = SplitPatterns(e.Exclude)
             t.SubfoldersOnly = e.Scope = 2
+            If IsProtectedPath(e.Path) Then
+                ' a whole drive or a system folder: only named file types, and folders are never removed
+                t.RemoveEmptyFolders = False
+                If ProtectedFilterProblem(e.Include) <> "" Then t.Folders = New List(Of String)
+            End If
         End If
         Return t
+    End Function
+
+    Private ReadOnly NeverInProtected As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+        "exe", "dll", "sys", "drv", "ocx", "cpl", "scr", "efi", "mui", "msi", "msp", "cat", "manifest", "ini", "dat", "reg",
+        "inf", "pnf", "com", "bat", "cmd", "ps1", "vbs", "js", "lnk", "db", "edb", "pol", "xml", "json", "config", "jpg", "png",
+        "doc", "docx", "xls", "xlsx", "pdf", "txt", "mp3", "mp4", "zip", "rar", "7z"}
+
+    ''' <summary>
+    ''' A whole drive or a system folder can be searched only for named file types (e.g. *.dmp), never for every file
+    ''' or for program, system and personal file types. Returns "" when allowed, else the reason (English, for Tr).
+    ''' </summary>
+    Public Function ProtectedFilterProblem(include As String) As String
+        Dim pats = SplitPatterns(include)
+        If pats.Count = 0 Then Return "For a whole drive or a system folder, write which files to delete, e.g. *.dmp|*.tmp."
+        For Each p In pats
+            Dim dot As Integer = p.LastIndexOf("."c)
+            Dim ext As String = If(dot >= 0, p.Substring(dot + 1), "")
+            If dot < 0 OrElse ext = "" OrElse ext.IndexOfAny({"*"c, "?"c}) >= 0 OrElse NeverInProtected.Contains(ext) Then
+                Return "BAD|" & p
+            End If
+        Next
+        Return ""
     End Function
 
     ''' <summary>"*.tmp|*.log; *.bak" -> {"*.tmp", "*.log", "*.bak"}. "*.*" and "*" mean every file (an empty list).</summary>

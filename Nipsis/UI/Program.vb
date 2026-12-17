@@ -7,6 +7,17 @@ Public Module Program
     <STAThread>
     Public Sub Main(args As String())
         ' one copy at a time (the installer also uses this name to ask you to close Nipsis first)
+        ' started by Restart(): wait until the old copy has closed
+        Dim afterIdx As Integer = Array.IndexOf(args, "--after")
+        If afterIdx >= 0 AndAlso afterIdx + 1 < args.Length Then
+            Dim pid As Integer
+            If Integer.TryParse(args(afterIdx + 1), pid) Then
+                Try
+                    Diagnostics.Process.GetProcessById(pid).WaitForExit(15000)
+                Catch
+                End Try
+            End If
+        End If
         Dim created As Boolean
         Using m As New Mutex(True, "Nipsis_SingleInstance", created)
             If Not created Then
@@ -29,6 +40,16 @@ Public Module Program
             UiTheme.Apply(form)
             Application.Run(form)
         End Using
+    End Sub
+
+    ''' <summary>Closes Nipsis and opens it again (after a settings import).</summary>
+    Public Sub Restart()
+        Try
+            Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--after " & Environment.ProcessId) With {.UseShellExecute = False})
+        Catch ex As Exception
+            Log.Write("Could not start Nipsis again", ex)
+        End Try
+        Application.Exit()
     End Sub
 
     <Runtime.InteropServices.DllImport("user32.dll")>

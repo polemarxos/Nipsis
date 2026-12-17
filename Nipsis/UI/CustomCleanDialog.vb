@@ -109,7 +109,10 @@ Public Class CustomCleanDialog
 
         AddHandler _isFolder.CheckedChanged, Sub() UpdateEnabled()
         AddHandler _isFile.CheckedChanged, Sub() UpdateEnabled()
-        AddHandler _folder.TextChanged, Sub() SuggestName(_folder.Text)
+        AddHandler _folder.TextChanged, Sub()
+                                            SuggestName(_folder.Text)
+                                            UpdateEnabled()
+                                        End Sub
         AddHandler _file.TextChanged, Sub() SuggestName(_file.Text)
 
         If e IsNot Nothing Then
@@ -128,9 +131,9 @@ Public Class CustomCleanDialog
             _recycle.Checked = e.UseRecycleBin
         End If
         _nameTouched = e IsNot Nothing AndAlso Not isNew
-        UpdateEnabled()
         UiTheme.Apply(Me)
         _error.ForeColor = UiTheme.Danger
+        UpdateEnabled()
         AcceptButton = Nothing
     End Sub
 
@@ -168,6 +171,16 @@ Public Class CustomCleanDialog
             c.Enabled = folder
         Next
         _file.Enabled = Not folder
+        ' a whole drive or a system folder: only named file types, and no folders are removed there
+        Dim wide As Boolean = folder AndAlso _folder.Text.Trim() <> "" AndAlso CleanerCore.IsProtectedPath(_folder.Text.Trim())
+        If wide Then _emptyFolders.Checked = False
+        _emptyFolders.Enabled = folder AndAlso Not wide
+        If wide AndAlso _error IsNot Nothing Then
+            _error.ForeColor = UiTheme.SubText
+            _error.Text = Lang.Tr("Whole drive or system folder: every subfolder is searched for the file types you name. Program, system and personal file types cannot be chosen.")
+        ElseIf _error IsNot Nothing AndAlso _error.ForeColor = UiTheme.SubText Then
+            _error.Text = ""
+        End If
     End Sub
 
     Private Sub PickFolder()
@@ -190,6 +203,7 @@ Public Class CustomCleanDialog
     End Sub
 
     Private Sub Accept()
+        _error.ForeColor = UiTheme.Danger
         Dim isFile As Boolean = _isFile.Checked
         Dim p As String = If(isFile, _file.Text, _folder.Text).Trim().Trim(""""c)
         Dim full As String
@@ -206,13 +220,24 @@ Public Class CustomCleanDialog
             _error.Text = Lang.Tr("This file does not exist.")
             Return
         End If
+        If isFile AndAlso CleanerCore.IsProtectedPath(full) Then
+            _error.Text = Lang.Tr("Files inside Windows or Program Files cannot be added.")
+            Return
+        End If
         If Not isFile AndAlso Not Directory.Exists(full) Then
             _error.Text = Lang.Tr("This folder does not exist.")
             Return
         End If
         If Not isFile AndAlso CleanerCore.IsProtectedPath(full) Then
-            _error.Text = Lang.Tr("{0} is a system or personal main folder, so it cannot be emptied by the cleaner.", full)
-            Return
+            Dim problem As String = CleanerCore.ProtectedFilterProblem(_include.Text)
+            If problem <> "" Then
+                _error.ForeColor = UiTheme.Danger
+                _error.Text = If(problem.StartsWith("BAD|"),
+                                 Lang.Tr("{0} cannot be deleted from a whole drive or a system folder. Name a specific file type, e.g. *.dmp|*.tmp.", problem.Substring(4)),
+                                 Lang.Tr(problem))
+                Return
+            End If
+            _emptyFolders.Checked = False
         End If
         Entry = New CustomCleanEntry With {
             .Id = _id, .Path = full, .IsFile = isFile,
