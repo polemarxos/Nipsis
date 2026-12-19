@@ -9,6 +9,13 @@ English, with a light and a dark theme. It brings everyday maintenance into one 
 Utilities, and avoids anything risky: changes can be undone, deleted folders go to the Recycle Bin, registry entries
 are backed up before they are removed, and nothing permanent happens without asking first.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Disk Cleaner](docs/screenshots/1-disk-cleaner.png) | ![Software Update](docs/screenshots/2-software-update.png) |
+| ![Drive Health](docs/screenshots/3-drive-health.png) | ![Windows Repair](docs/screenshots/4-windows-repair.png) |
+
 ## What it does
 
 ### Clean up
