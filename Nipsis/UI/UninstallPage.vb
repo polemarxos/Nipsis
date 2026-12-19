@@ -89,7 +89,7 @@ Public Class UninstallPage
         Next
         _categories(ProgramCategory.All).Selected = True
 
-        _list = DirectCast(MakeList("Name|330", "Publisher|200", "Installed on|105|r", "Size|95|r", "Version|120", "Last used|105|r"), DoubleBufferedListView)
+        _list = DirectCast(MakeList("Name|260", "Publisher|170", "Installed on|100|r", "Size|85|r", "Version|105", "Last used|100|r"), DoubleBufferedListView)
         _list.MultiSelect = True
         _list.ShowItemToolTips = True
         _list.SmallImageList = _icons

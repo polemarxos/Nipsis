@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- Startup Manager: every program, task and service shows its program's icon (tasks and services without one get a clock or gear).
+- Uninstall Manager: narrower columns, so Version and Last used fit without a sideways scroll bar.
+- New screenshots in the README.
+
 ## 1.8.1
 
 - The update check at start now opens the update window when a newer version exists. Before, it only showed a small "Update to ..." button at the bottom of the sidebar, easy to miss. Every check (and why one was skipped) is written to the log.

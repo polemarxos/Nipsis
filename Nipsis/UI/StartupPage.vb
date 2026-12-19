@@ -1,3 +1,4 @@
+Imports System.Drawing
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Windows.Forms
@@ -39,6 +40,7 @@ Public Class StartupPage
                                            End Sub
         _list = MakeList("Name|240", "Publisher|170", "Status|130", "Started from|200", "Command|420")
         _list.MultiSelect = True
+        _list.SmallImageList = _icons
         AddHandler _list.SelectedIndexChanged, Sub() UpdateButtons()
         Body.Controls.Add(Framed(_list))
         UpdateButtons()
@@ -60,14 +62,52 @@ Public Class StartupPage
         _delete.Enabled = sel.Any(Function(s) s.Kind <> StartupKind.Service)
     End Sub
 
+    Private ReadOnly _icons As New ImageList With {.ColorDepth = ColorDepth.Depth32Bit}
+
+    Protected Overrides Sub OnHandleCreated(e As EventArgs)
+        MyBase.OnHandleCreated(e)
+        If _icons.Images.Count = 0 Then
+            Dim px As Integer = CInt(20 * DeviceDpi / 96.0)
+            _icons.ImageSize = New Size(px, px)
+        End If
+    End Sub
+
     Private Async Sub LoadList()
         _loaded = True
         Dim items As List(Of StartupItem) = Nothing
-        Dim ok = Await RunAsync(Sub(ct) items = StartupCore.LoadAll(), Lang.Tr("Reading startup programs, tasks and services..."))
+        Dim icons As New Dictionary(Of String, Bitmap)(StringComparer.OrdinalIgnoreCase)
+        Dim px As Integer = _icons.ImageSize.Width
+        Dim ok = Await RunAsync(Sub(ct)
+                                    items = StartupCore.LoadAll()
+                                    ' each program's own icon, read once per file
+                                    For Each it In items
+                                        If it.ExePath = "" OrElse icons.ContainsKey(it.ExePath) Then Continue For
+                                        Dim b = ProgramIcons.LoadFile(it.ExePath, px)
+                                        If b IsNot Nothing Then icons(it.ExePath) = b
+                                    Next
+                                End Sub, Lang.Tr("Reading startup programs, tasks and services..."))
         If Not ok Then Return
+        _list.Items.Clear()
+        _icons.Images.Clear()
+        _icons.Images.Add("program", ProgramIcons.Placeholder(px))
+        _icons.Images.Add("task", ProgramIcons.Placeholder(px, ChrW(&HE823)))
+        _icons.Images.Add("service", ProgramIcons.Placeholder(px, ChrW(&HE912)))
+        For Each kv In icons
+            _icons.Images.Add("f:" & kv.Key, kv.Value)
+            kv.Value.Dispose()                              ' the image list keeps its own copy
+        Next
         _all = items
         Fill()
     End Sub
+
+    Private Function IconKey(s As StartupItem) As String
+        If s.ExePath <> "" AndAlso _icons.Images.ContainsKey("f:" & s.ExePath) Then Return "f:" & s.ExePath
+        Select Case s.Kind
+            Case StartupKind.Task : Return "task"
+            Case StartupKind.Service : Return "service"
+            Case Else : Return "program"
+        End Select
+    End Function
 
     Private Sub Fill()
         If _all Is Nothing Then Return
@@ -84,7 +124,7 @@ Public Class StartupPage
         Dim shown = _all.Where(Function(x) Not (_hideMs.Checked AndAlso x.IsMicrosoft)).
                          OrderBy(Function(x) x.Kind).ThenBy(Function(x) x.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
         For Each s In shown
-            Dim it As New ListViewItem(s.Name, groups(s.Kind)) With {.Tag = s}
+            Dim it As New ListViewItem(s.Name, groups(s.Kind)) With {.Tag = s, .ImageKey = IconKey(s)}
             it.SubItems.Add(s.Publisher)
             it.SubItems.Add("")
             it.SubItems.Add(Lang.Tr(s.Source))

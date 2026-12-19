@@ -45,6 +45,16 @@ Public Module ProgramIcons
         Return Nothing
     End Function
 
+    ''' <summary>The icon of a file (an .exe or .dll's first icon, or the picture of an .ico), or Nothing.</summary>
+    Public Function LoadFile(file As String, size As Integer) As Bitmap
+        Try
+            If String.IsNullOrEmpty(file) OrElse Not IO.File.Exists(file) Then Return Nothing
+            Return FromFile(file, 0, size)
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
     Private Function FromFile(file As String, index As Integer, size As Integer) As Bitmap
         Dim h As IntPtr = IntPtr.Zero
         Dim id As Integer

@@ -13,7 +13,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 
 | | |
 |---|---|
-| ![Disk Cleaner](docs/screenshots/1-disk-cleaner.png) | ![Software Update](docs/screenshots/2-software-update.png) |
+| ![Disk Cleaner](docs/screenshots/1-disk-cleaner.png) | ![Uninstall Manager](docs/screenshots/2-uninstall-manager.png) |
 | ![Drive Health](docs/screenshots/3-drive-health.png) | ![Windows Repair](docs/screenshots/4-windows-repair.png) |
 
 ## What it does
@@ -30,7 +30,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 
 | Tool | What it does |
 |---|---|
-| **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch like in Task Manager, tasks like in Task Scheduler, and services remember their old start type, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. |
+| **Startup Manager** | With each program's icon. Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch like in Task Manager, tasks like in Task Scheduler, and services remember their old start type, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. |
 | **Context Menu Manager** | Right-click menu entries of files, folders, folder background and drives. Commands are hidden with `LegacyDisable`, shell extensions through Windows' "Blocked" list; nothing is deleted. |
 | **Software Update** | Newer versions of your installed programs through **winget**, installed quietly one by one or all at once. Select a program (or right-click it) to ignore it for good ("Ignore program") or skip one version; "Show ignored" and "Stop ignoring" bring them back. Microsoft programs (runtimes, Visual C++, .NET) are hidden by default; untick "Hide Microsoft" to see them. Failures are explained in plain words. |
 
