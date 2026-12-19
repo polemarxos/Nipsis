@@ -82,9 +82,12 @@ Public Class StartupPage
                                     ' each program's own icon, read once per file
                                     For Each it In items
                                         If it.ExePath = "" OrElse icons.ContainsKey(it.ExePath) Then Continue For
-                                        Dim b = ProgramIcons.LoadFile(it.ExePath, px)
+                                        Dim b = ProgramIcons.LoadForStartup(it.ExePath, it.Name, px)
                                         If b IsNot Nothing Then icons(it.ExePath) = b
                                     Next
+                                    Dim noIcon = items.Where(Function(x) x.ExePath = "" OrElse Not icons.ContainsKey(x.ExePath)).
+                                                       Select(Function(x) x.Name & " -> " & If(x.ExePath = "", "(no file in: " & x.Command & ")", x.ExePath)).ToList()
+                                    If noIcon.Count > 0 Then Log.Write("Startup Manager: no icon for " & noIcon.Count & ":" & Environment.NewLine & "  " & String.Join(Environment.NewLine & "  ", noIcon.Take(100)))
                                 End Sub, Lang.Tr("Reading startup programs, tasks and services..."))
         If Not ok Then Return
         _list.Items.Clear()

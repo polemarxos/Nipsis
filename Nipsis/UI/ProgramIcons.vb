@@ -49,17 +49,61 @@ Public Module ProgramIcons
     Public Function LoadFile(file As String, size As Integer) As Bitmap
         Try
             If String.IsNullOrEmpty(file) OrElse Not IO.File.Exists(file) Then Return Nothing
-            Return FromFile(file, 0, size)
+            Dim b = FromFile(file, 0, size)
+            If b IsNot Nothing Then Return b
+            ' what Explorer shows for the file: its own icon, or Windows' standard one for its type
+            Using ic = Icon.ExtractAssociatedIcon(file)
+                If ic IsNot Nothing Then
+                    Using bmp = ic.ToBitmap()
+                        Return Fit(bmp, size)
+                    End Using
+                End If
+            End Using
         Catch
-            Return Nothing
         End Try
+        Return Nothing
+    End Function
+
+    ''' <summary>
+    ''' A startup entry's icon. Helpers such as Update.exe, updatechecker.exe or a service .exe often have no icon of
+    ''' their own: then the icon of the program's main .exe next to it (or one folder down) is used, chosen by name.
+    ''' </summary>
+    Public Function LoadForStartup(exe As String, name As String, size As Integer) As Bitmap
+        Try
+            If String.IsNullOrEmpty(exe) OrElse Not IO.File.Exists(exe) Then Return Nothing
+            Dim b = FromFile(exe, 0, size)
+            If b IsNot Nothing Then Return b
+            Dim key As String = Letters(name)
+            Dim folder As String = Path.GetDirectoryName(exe)
+            If key.Length >= 3 AndAlso Not UninstallCore.IsSharedFolder(folder) Then
+                Dim opts As New EnumerationOptions With {.RecurseSubdirectories = True, .MaxRecursionDepth = 1, .IgnoreInaccessible = True}
+                For Each f In Directory.EnumerateFiles(folder, "*.exe", opts).Take(200)
+                    Dim n As String = Letters(Path.GetFileNameWithoutExtension(f))
+                    If n.Length >= 3 AndAlso (key.StartsWith(n) OrElse n.StartsWith(key) OrElse n.Contains(key)) Then
+                        b = FromFile(f, 0, size)
+                        If b IsNot Nothing Then Return b
+                    End If
+                Next
+            End If
+        Catch
+        End Try
+        Return LoadFile(exe, size)
+    End Function
+
+    Private Function Letters(s As String) As String
+        Return New String(If(s, "").Where(Function(c) Char.IsLetterOrDigit(c)).ToArray()).ToLowerInvariant()
     End Function
 
     Private Function FromFile(file As String, index As Integer, size As Integer) As Bitmap
         Dim h As IntPtr = IntPtr.Zero
         Dim id As Integer
         Try
-            If PrivateExtractIcons(file, index, size, size, h, id, 1, 0) > 0 AndAlso h <> IntPtr.Zero Then
+            Dim got As Integer = PrivateExtractIcons(file, index, size, size, h, id, 1, 0)
+            If (got <= 0 OrElse h = IntPtr.Zero) AndAlso size <> 32 Then
+                h = IntPtr.Zero
+                got = PrivateExtractIcons(file, index, 32, 32, h, id, 1, 0)
+            End If
+            If got > 0 AndAlso h <> IntPtr.Zero Then
                 Using ic = Icon.FromHandle(h)
                     Using bmp = ic.ToBitmap()
                         Return Fit(bmp, size)

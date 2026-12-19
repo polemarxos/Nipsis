@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1
+
+- Startup Manager: more icons load. Helpers without an icon of their own (Update.exe, update checkers, service .exe files) now show the icon of the program's main .exe next to them, or Windows' standard icon for the file. Icons that could not be read at the exact size are read at 32 px and scaled. Entries that still have no icon are written to the log.
+
 ## 1.9.0
 
 - Startup Manager: every program, task and service shows its program's icon (tasks and services without one get a clock or gear).
