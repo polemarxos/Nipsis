@@ -89,8 +89,12 @@ Public Class MainForm
             MessageBox.Show(Me, Lang.Tr("The last update could not replace Nipsis.exe (the file was in use). Nipsis is still on the previous version; try the update again."),
                             "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End If
-        If AppSettings.Current.CheckForUpdates AndAlso Not Updater.IsDevBuild() Then
-            Await Task.Delay(4000)
+        If Updater.IsDevBuild() Then
+            Log.Write("Update check at start skipped: development build")
+        ElseIf Not AppSettings.Current.CheckForUpdates Then
+            Log.Write("Update check at start is turned off in Settings")
+        Else
+            Await Task.Delay(3000)
             CheckForUpdates(True)
         End If
     End Sub
@@ -141,16 +145,23 @@ Public Class MainForm
 
     ' ---------- updates of Nipsis itself ----------
 
+    Private _askedThisRun As Boolean
+
     Private Async Sub CheckForUpdates(silent As Boolean)
         Try
             _settings?.SetUpdateText(Lang.Tr("Checking..."), UiTheme.SubText)
             Dim info = Await Updater.GetLatestAsync()
+            Log.Write("Update check: this is " & Updater.CurrentVersion().ToString(3) & ", newest release " & If(info Is Nothing, "none found", info.Version.ToString(3)))
             If info IsNot Nothing AndAlso info.Version > Updater.CurrentVersion() Then
                 _latest = info
                 _updateBanner.Text = Lang.Tr("Update to {0}", info.Version.ToString(3))
                 _updateBanner.Visible = True
                 _settings?.SetUpdateText(Lang.Tr("Version {0} is available.", info.Version.ToString(3)), UiTheme.Accent)
-                If Not silent Then ShowUpdateDialog()
+                ' the check at start also asks right away (once per run), not only with the button in the sidebar
+                If Not silent OrElse Not _askedThisRun Then
+                    _askedThisRun = True
+                    ShowUpdateDialog()
+                End If
             Else
                 _settings?.SetUpdateText(Lang.Tr("You have the newest version ({0}).", Updater.CurrentVersion().ToString(3)), UiTheme.Good)
             End If

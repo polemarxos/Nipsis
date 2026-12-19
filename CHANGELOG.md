@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+
+- The update check at start now opens the update window when a newer version exists. Before, it only showed a small "Update to ..." button at the bottom of the sidebar, easy to miss. Every check (and why one was skipped) is written to the log.
+
 ## 1.8.0
 
 - Uninstall Manager redesigned: program icons; lists on the left (All programs, Recently installed, Large programs, Rarely used, Windows apps, Windows updates, System components) with counts; a "New!" mark for programs installed in the last 7 days; Last used column (from Windows' Prefetch); sizes measured from the install folder when a program does not report one; a details panel with a big "Uninstall this program" button; Batch uninstall with ticks; Force uninstall for broken programs; Remove entry for programs that are already gone. Store apps are removed with Remove-AppxPackage and Windows updates with wusa.

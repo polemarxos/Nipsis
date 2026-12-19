@@ -59,8 +59,8 @@ Settings has **Export settings** and **Import settings**: one .json file with ev
 
 ## Updates of Nipsis itself
 
-At start Nipsis checks GitHub Releases for a newer version (this can be turned off in Settings). When there is one, a
-button appears at the bottom left; the update is downloaded, its SHA-256 is checked against the release, and it
+At start Nipsis checks GitHub Releases for a newer version (this can be turned off in Settings). When there is one, the
+update window opens with what's new, and an "Update to ..." button stays at the bottom left. The update is downloaded, its SHA-256 is checked against the release, and it
 installs quietly and starts the new version.
 
 ## Downloading tools
