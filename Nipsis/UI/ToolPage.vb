@@ -411,6 +411,13 @@ Public Class DoubleBufferedListView
     Private _sortColumn As Integer = -1
     Private _sortDescending As Boolean
 
+    ''' <summary>Back to the order the items were added in (until a header is clicked again).</summary>
+    Public Sub ResetSort()
+        _sortColumn = -1
+        _sortDescending = False
+        ListViewItemSorter = Nothing
+    End Sub
+
     Protected Overrides Sub OnColumnClick(e As ColumnClickEventArgs)
         MyBase.OnColumnClick(e)
         If e.Column = _sortColumn Then
@@ -470,11 +477,36 @@ Public Class DoubleBufferedListView
             DrawCheck(g, New Rectangle(r.X + 4, r.Y + (r.Height - 14) \ 2, 14, 14), e.Item.Checked)
             x = r.X + 24
         End If
+        If e.ColumnIndex = 0 AndAlso SmallImageList IsNot Nothing Then
+            Dim img As Image = Nothing
+            If e.Item.ImageIndex >= 0 AndAlso e.Item.ImageIndex < SmallImageList.Images.Count Then
+                img = SmallImageList.Images(e.Item.ImageIndex)
+            ElseIf Not String.IsNullOrEmpty(e.Item.ImageKey) AndAlso SmallImageList.Images.ContainsKey(e.Item.ImageKey) Then
+                img = SmallImageList.Images(e.Item.ImageKey)
+            End If
+            Dim sz As Size = SmallImageList.ImageSize
+            If img IsNot Nothing Then g.DrawImage(img, New Rectangle(x, r.Y + (r.Height - sz.Height) \ 2, sz.Width, sz.Height))
+            x += sz.Width + 6
+        End If
         Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix
         If e.Header IsNot Nothing AndAlso e.Header.TextAlign = HorizontalAlignment.Right Then flags = flags Or TextFormatFlags.Right
         Dim text As String = If(e.ColumnIndex = 0, e.Item.Text, If(e.SubItem?.Text, ""))
-        TextRenderer.DrawText(g, text, Font, New Rectangle(x, r.Y, Math.Max(0, r.Right - x - 6), r.Height), fore, flags)
+        Dim badge As String = If(e.ColumnIndex = 0 AndAlso BadgeFor IsNot Nothing, BadgeFor(e.Item), Nothing)
+        If String.IsNullOrEmpty(badge) Then
+            TextRenderer.DrawText(g, text, Font, New Rectangle(x, r.Y, Math.Max(0, r.Right - x - 6), r.Height), fore, flags)
+        Else
+            ' the name, then a small coloured mark such as "New" (the name is shortened first when space is short)
+            Dim bw As Integer = TextRenderer.MeasureText(g, badge, UiTheme.SmallFont).Width
+            Dim avail As Integer = Math.Max(0, r.Right - x - 6 - bw - 6)
+            Dim tw As Integer = Math.Min(avail, TextRenderer.MeasureText(g, text, Font, New Size(Integer.MaxValue, r.Height), TextFormatFlags.NoPrefix).Width)
+            TextRenderer.DrawText(g, text, Font, New Rectangle(x, r.Y, tw, r.Height), fore, flags)
+            TextRenderer.DrawText(g, badge, UiTheme.SmallFont, New Rectangle(x + tw + 6, r.Y, bw, r.Height), UiTheme.Danger,
+                                  TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+        End If
     End Sub
+
+    ''' <summary>An optional small mark drawn after an item's name (e.g. "New"); Nothing = none.</summary>
+    Public Property BadgeFor As Func(Of ListViewItem, String)
 
     ''' <summary>A tick box in the theme's colours (the native one stays where Windows expects the click).</summary>
     Private Shared Sub DrawCheck(g As Graphics, box As Rectangle, checkedState As Boolean)

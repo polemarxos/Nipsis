@@ -44,6 +44,30 @@ Public Class SettingsPage
         backup.Controls.Add(exportBtn)
         backup.Controls.Add(importBtn)
         AddRow(grid, Lang.Tr("Backup"), backup)
+        Dim debugRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .BackColor = Color.Transparent, .Margin = New Padding(0, 6, 0, 0)}
+        Dim copyLog As New FlatButton(Lang.Tr("Copy debug log"), ButtonKind.Neutral, ChrW(&HE8C8)) With {.Margin = New Padding(0, 4, 8, 0)}
+        Dim openLog As New FlatButton(Lang.Tr("Open log folder"), ButtonKind.Neutral, ChrW(&HE838)) With {.Margin = New Padding(0, 4, 8, 0)}
+        AddHandler copyLog.Click, Sub()
+                                      Try
+                                          Clipboard.SetText(Log.ForReport())
+                                          SetUpdateText(Lang.Tr("The debug log was copied. Paste it where you need it (Ctrl+V)."), UiTheme.Good)
+                                      Catch ex As Exception
+                                          SetUpdateText(Lang.Tr("Could not copy the log: {0}", ex.Message), UiTheme.Danger)
+                                      End Try
+                                  End Sub
+        AddHandler openLog.Click, Sub()
+                                      Try
+                                          Dim f As String = Log.FilePath()
+                                          Dim explorer As String = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")
+                                          Dim arg As String = If(IO.File.Exists(f), "/select,""" & f & """", """" & IO.Path.GetDirectoryName(f) & """")
+                                          Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo(explorer, arg) With {.UseShellExecute = False})
+                                      Catch ex As Exception
+                                          SetUpdateText(ex.Message, UiTheme.Danger)
+                                      End Try
+                                  End Sub
+        debugRow.Controls.Add(copyLog)
+        debugRow.Controls.Add(openLog)
+        AddRow(grid, Lang.Tr("Problems"), debugRow)
         Dim backupNote = UiTheme.MakeLabel(Lang.Tr("Everything you set in Nipsis: language, theme, ticks, your own cleaner items, duplicate finder folders and options, ignored updates, hidden entries and the start types of services you turned off."), True)
         backupNote.MaximumSize = New Size(620, 0)
         AddRow(grid, "", backupNote)
@@ -72,6 +96,7 @@ Public Class SettingsPage
                                              s.CheckForUpdates = _auto.Checked
                                              s.Save()
                                          End Sub
+        Body.AutoScroll = True                                  ' small windows: the settings scroll instead of being cut
         Body.Controls.Add(grid)
     End Sub
 

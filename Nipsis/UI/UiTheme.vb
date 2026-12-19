@@ -209,6 +209,15 @@ Public Module UiTheme
     End Sub
 
     ''' <summary>A label with a fixed role colour (Apply leaves it alone).</summary>
+    ''' <summary>Right-click and drop-down menus in the theme's colours.</summary>
+    Public Sub StyleMenu(m As ToolStripDropDown)
+        If IsDark Then
+            m.Renderer = New ToolStripProfessionalRenderer(New DarkMenuColors())
+            m.ForeColor = Text
+            m.BackColor = Surface
+        End If
+    End Sub
+
     Public Function MakeLabel(text As String, Optional sub_ As Boolean = False, Optional font As Font = Nothing) As Label
         Dim l As New Label With {.Text = text, .AutoSize = True, .Font = If(font, If(sub_, SmallFont, BodyFont)),
                                  .ForeColor = If(sub_, SubText, UiTheme.Text), .BackColor = Color.Transparent}
@@ -349,6 +358,19 @@ Public Class NavButton
     Inherits Control
 
     Public Property Glyph As String = ""
+    ''' <summary>Background behind the button (empty = the sidebar colour).</summary>
+    Public Property PaneColor As Color = Color.Empty
+    Private _count As String = ""
+    ''' <summary>A number shown on the right, e.g. how many programs a list holds.</summary>
+    Public Property Count As String
+        Get
+            Return _count
+        End Get
+        Set(value As String)
+            _count = If(value, "")
+            Invalidate()
+        End Set
+    End Property
     Private _selected As Boolean
     Private _hover As Boolean
 
@@ -392,7 +414,7 @@ Public Class NavButton
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
-        g.Clear(UiTheme.Sidebar)
+        g.Clear(If(PaneColor.IsEmpty, UiTheme.Sidebar, PaneColor))
         Dim r As New RectangleF(8, 2, Width - 16, Height - 4)
         If _selected OrElse _hover Then
             Using path = UiTheme.RoundedRect(r, 6), b As New SolidBrush(If(_selected, UiTheme.AccentSoft, UiTheme.Hover))
@@ -408,11 +430,57 @@ Public Class NavButton
         Using f = UiTheme.IconFont(12.0F)
             TextRenderer.DrawText(g, Glyph, f, New Rectangle(20, 0, 24, Height), fore, TextFormatFlags.VerticalCenter Or TextFormatFlags.HorizontalCenter Or TextFormatFlags.NoPadding)
         End Using
-        TextRenderer.DrawText(g, Text, Font, New Rectangle(52, 0, Width - 58, Height), fore, TextFormatFlags.VerticalCenter Or TextFormatFlags.Left Or TextFormatFlags.EndEllipsis)
+        Dim countW As Integer = 0
+        If _count <> "" Then
+            countW = TextRenderer.MeasureText(g, _count, UiTheme.SmallFont).Width + 6
+            TextRenderer.DrawText(g, _count, UiTheme.SmallFont, New Rectangle(Width - 14 - countW, 0, countW, Height), UiTheme.SubText,
+                                  TextFormatFlags.VerticalCenter Or TextFormatFlags.Right)
+        End If
+        TextRenderer.DrawText(g, Text, Font, New Rectangle(52, 0, Math.Max(0, Width - 58 - countW - 8), Height), fore, TextFormatFlags.VerticalCenter Or TextFormatFlags.Left Or TextFormatFlags.EndEllipsis)
         If Focused AndAlso ShowFocusCues Then
             Using p As New Pen(UiTheme.Accent) With {.DashStyle = DashStyle.Dot}
                 g.DrawPath(p, UiTheme.RoundedRect(r, 6))
             End Using
         End If
     End Sub
+End Class
+
+''' <summary>Menu colours for the dark theme.</summary>
+Public Class DarkMenuColors
+    Inherits ProfessionalColorTable
+    Public Overrides ReadOnly Property ToolStripDropDownBackground As Color
+        Get
+            Return UiTheme.Surface
+        End Get
+    End Property
+    Public Overrides ReadOnly Property ImageMarginGradientBegin As Color
+        Get
+            Return UiTheme.Surface
+        End Get
+    End Property
+    Public Overrides ReadOnly Property ImageMarginGradientMiddle As Color
+        Get
+            Return UiTheme.Surface
+        End Get
+    End Property
+    Public Overrides ReadOnly Property ImageMarginGradientEnd As Color
+        Get
+            Return UiTheme.Surface
+        End Get
+    End Property
+    Public Overrides ReadOnly Property MenuItemSelected As Color
+        Get
+            Return UiTheme.AccentSoft
+        End Get
+    End Property
+    Public Overrides ReadOnly Property MenuItemBorder As Color
+        Get
+            Return UiTheme.Accent
+        End Get
+    End Property
+    Public Overrides ReadOnly Property MenuBorder As Color
+        Get
+            Return UiTheme.Border
+        End Get
+    End Property
 End Class

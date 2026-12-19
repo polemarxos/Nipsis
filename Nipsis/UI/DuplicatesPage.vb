@@ -86,10 +86,7 @@ Public Class DuplicatesPage
     ''' <summary>A menu of the drives (fixed and removable) to add a whole drive.</summary>
     Private Sub ShowDrives(anchor As Control)
         Dim m As New ContextMenuStrip With {.Font = UiTheme.BodyFont}
-        If UiTheme.IsDark Then
-            m.Renderer = New ToolStripProfessionalRenderer(New DarkMenuColors())
-            m.ForeColor = UiTheme.Text
-        End If
+        UiTheme.StyleMenu(m)
         For Each d In DriveInfo.GetDrives()
             Try
                 If Not d.IsReady OrElse (d.DriveType <> DriveType.Fixed AndAlso d.DriveType <> DriveType.Removable) Then Continue For
@@ -105,44 +102,6 @@ Public Class DuplicatesPage
         m.Show(anchor, New Point(0, anchor.Height))
     End Sub
 
-    Private Class DarkMenuColors
-        Inherits ProfessionalColorTable
-        Public Overrides ReadOnly Property ToolStripDropDownBackground As Color
-            Get
-                Return UiTheme.Surface
-            End Get
-        End Property
-        Public Overrides ReadOnly Property ImageMarginGradientBegin As Color
-            Get
-                Return UiTheme.Surface
-            End Get
-        End Property
-        Public Overrides ReadOnly Property ImageMarginGradientMiddle As Color
-            Get
-                Return UiTheme.Surface
-            End Get
-        End Property
-        Public Overrides ReadOnly Property ImageMarginGradientEnd As Color
-            Get
-                Return UiTheme.Surface
-            End Get
-        End Property
-        Public Overrides ReadOnly Property MenuItemSelected As Color
-            Get
-                Return UiTheme.AccentSoft
-            End Get
-        End Property
-        Public Overrides ReadOnly Property MenuItemBorder As Color
-            Get
-                Return UiTheme.Accent
-            End Get
-        End Property
-        Public Overrides ReadOnly Property MenuBorder As Color
-            Get
-                Return UiTheme.Border
-            End Get
-        End Property
-    End Class
 
     Private Sub ShowOptions()
         Using d As New DuplicateOptionsDialog()

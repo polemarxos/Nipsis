@@ -17,7 +17,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 |---|---|
 | **Disk Cleaner** | Frees space from temporary files (only older than a day), the thumbnail cache, Windows Update downloads, Delivery Optimization, error reports, memory dumps (`*.dmp`), graphics shader caches and the Recycle Bin; NVIDIA app update downloads (`ota-artifacts`); developer caches (NuGet packages, pip, uv's download cache, `.cache` with AI models kept apart); and the caches of Chrome, Edge, Brave, Vivaldi, Opera and Firefox (a browser has to be closed first; history, passwords and cookies are never touched). You can add your own folders and files and edit them later: which files to delete (e.g. `*.tmp|*.log`) and which to keep, this folder and/or its subfolders, only files older than N days, whether to remove folders left empty, and whether to send the files to the Recycle Bin instead of deleting them. A whole drive (e.g. `C:\` with `*.dmp`) or a system folder can be searched too, but only for file types you name: every file, and program, system and personal file types (exe, dll, sys, documents, pictures...) are refused there, and no folders are removed. A file found by two items is counted once. After Analyze, Show files (or a double-click) lists every file an item would delete, with search and Save list; unticked files are kept. |
 | **Shortcuts Fixer** | Finds shortcuts on the desktop, in the Start menu and in Quick Launch whose program or file no longer exists, in folders with names in any language. Shortcuts to network places, USB sticks and installer shortcuts are never reported. Removed shortcuts go to the Recycle Bin. |
-| **Uninstall Manager** | The installed programs (as in Windows' "Installed apps") with publisher, version, size and install date, a search box and an option to hide updates and system components. Runs each program's own uninstaller (Windows Installer programs are removed, not repaired), then looks for what it left behind: folders with the program's name in Program Files, ProgramData, AppData and the Start menu, and registry keys with its name. Folders go to the Recycle Bin; registry keys are saved as `.reg` files in `%AppData%\Nipsis\backups` before they are deleted. Folders another installed program still uses are never offered. |
+| **Uninstall Manager** | Programs with their icons, publisher, install date, size, version and when they were last used, in lists: All programs, Recently installed, Large programs, Rarely used, Windows apps (Store), Windows updates and System components, with a "New!" mark for programs installed in the last week and a details panel. Sizes that programs do not report are measured from their folder. Uninstall runs the program's own uninstaller (or several, with Batch uninstall) and then looks for leftover folders and registry keys. Force uninstall removes a broken program whose uninstaller fails; Remove entry takes an already-gone program off the list. Folders go to the Recycle Bin and registry keys are saved as .reg files before they are deleted. |
 
 ### Speed up
 
@@ -25,7 +25,7 @@ are backed up before they are removed, and nothing permanent happens without ask
 |---|---|
 | **Startup Manager** | Programs that start at sign-in (Run keys and Startup folders), scheduled tasks that run at startup or sign-in, and services that start automatically. Programs switch like in Task Manager, tasks like in Task Scheduler, and services remember their old start type, so everything can be undone. Microsoft's own entries are hidden unless you ask for them. |
 | **Context Menu Manager** | Right-click menu entries of files, folders, folder background and drives. Commands are hidden with `LegacyDisable`, shell extensions through Windows' "Blocked" list; nothing is deleted. |
-| **Software Update** | Newer versions of your installed programs through **winget**, installed quietly one by one or all at once. Programs can be ignored for good ("Never update") or for one version ("Skip this version"). When an update fails, the reason is shown in plain words. Works on English and translated (e.g. Greek) Windows. |
+| **Software Update** | Newer versions of your installed programs through **winget**, installed quietly one by one or all at once. Select a program (or right-click it) to ignore it for good ("Ignore program") or skip one version; "Show ignored" and "Stop ignoring" bring them back. Microsoft programs (runtimes, Visual C++, .NET) are hidden by default; untick "Hide Microsoft" to see them. Failures are explained in plain words. |
 
 ### Health and repair
 
@@ -44,9 +44,11 @@ are backed up before they are removed, and nothing permanent happens without ask
 Every list has **Select all / Select none** and can be sorted by clicking a column header. Nipsis writes to the disk
 only when something changes, which keeps SSD wear to a minimum.
 
-### Settings backup
+### Settings backup and debug log
 
 Settings has **Export settings** and **Import settings**: one .json file with everything you set in Nipsis (language, theme, ticks, your own cleaner items, duplicate finder folders and options, ignored updates, hidden entries, the start types of services you turned off). Importing replaces the current settings and restarts Nipsis.
+
+**Copy debug log** copies Nipsis's log (with its version and the Windows version) so it can be pasted into a bug report; **Open log folder** shows the file.
 
 ## Updates of Nipsis itself
 

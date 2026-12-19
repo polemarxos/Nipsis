@@ -1,3 +1,4 @@
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text
 Imports Xunit
@@ -130,5 +131,62 @@ Public Class ShortcutsTests
             Assert.Single(found)
             Assert.EndsWith("broken.lnk", found(0).LinkPath)
         End Using
+    End Sub
+    Private Shared Function FileItem(name As String, isFolder As Boolean) As Byte()
+        Dim body As New List(Of Byte)
+        body.Add(CByte(If(isFolder, &H31, &H32)))     ' type
+        body.Add(0)                                    ' unknown
+        body.AddRange(BitConverter.GetBytes(0))        ' size
+        body.AddRange(BitConverter.GetBytes(0))        ' date
+        body.AddRange(BitConverter.GetBytes(CShort(0))) ' attributes
+        Dim shortName = System.Text.Encoding.ASCII.GetBytes(name.ToUpperInvariant().Substring(0, Math.Min(8, name.Length)) & Chr(0))
+        body.AddRange(shortName)
+        If body.Count Mod 2 = 1 Then body.Add(0)
+        Dim longName = System.Text.Encoding.Unicode.GetBytes(name & Chr(0))
+        Dim block As New List(Of Byte)
+        block.AddRange(BitConverter.GetBytes(CUShort(46 + longName.Length + 2)))
+        block.AddRange(BitConverter.GetBytes(CUShort(9)))
+        block.AddRange(BitConverter.GetBytes(&HBEEF0004UI))
+        block.AddRange(New Byte(46 - 8 - 1) {})
+        block.AddRange(longName)
+        block.AddRange(New Byte(1) {})
+        body.AddRange(block)
+        Dim item As New List(Of Byte)
+        item.AddRange(BitConverter.GetBytes(CUShort(body.Count + 2)))
+        item.AddRange(body)
+        Return item.ToArray()
+    End Function
+
+    <Fact>
+    Public Sub TargetFromItemListWhenThereIsNoLinkInfo()
+        Dim items As New List(Of Byte)
+        Dim root As New List(Of Byte) From {&H14, 0, &H1F, &H50}
+        root.AddRange(New Byte(15) {})
+        items.AddRange(root)
+        Dim drive As New List(Of Byte)
+        drive.AddRange(BitConverter.GetBytes(CUShort(25)))
+        drive.Add(&H2F)
+        drive.AddRange(System.Text.Encoding.ASCII.GetBytes("C:\"))
+        drive.AddRange(New Byte(25 - 3 - 3 - 1) {})
+        items.AddRange(drive)
+        items.AddRange(FileItem("Program Files", True))
+        items.AddRange(FileItem("HandBrake", True))
+        items.AddRange(FileItem("uninst.exe", False))
+        items.AddRange(New Byte() {0, 0})
+        Dim data As New List(Of Byte)
+        Dim header(75) As Byte
+        BitConverter.GetBytes(&H4CUI).CopyTo(header, 0)
+        BitConverter.GetBytes(&H1UI Or &H80UI).CopyTo(header, &H14)
+        data.AddRange(header)
+        data.AddRange(BitConverter.GetBytes(CUShort(items.Count)))
+        data.AddRange(items)
+        data.AddRange(New Byte(3) {})
+        Dim info = ShortcutsCore.ReadLnk(data.ToArray())
+        Assert.NotNull(info)
+        Assert.True(info.FromIdList)
+        Assert.StartsWith("C:", info.TargetPath)
+        Assert.Contains("Program Files", info.TargetPath)
+        Assert.Contains("HandBrake", info.TargetPath)
+        Assert.EndsWith("uninst.exe", info.TargetPath)
     End Sub
 End Class

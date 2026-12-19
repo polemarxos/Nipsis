@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- Uninstall Manager redesigned: program icons; lists on the left (All programs, Recently installed, Large programs, Rarely used, Windows apps, Windows updates, System components) with counts; a "New!" mark for programs installed in the last 7 days; Last used column (from Windows' Prefetch); sizes measured from the install folder when a program does not report one; a details panel with a big "Uninstall this program" button; Batch uninstall with ticks; Force uninstall for broken programs; Remove entry for programs that are already gone. Store apps are removed with Remove-AppxPackage and Windows updates with wusa.
+- Uninstall Manager: leftover folders inside Program Files were never offered (they were treated as protected); now only Program Files itself, drives, Windows and the profile folders are left alone.
+- Shortcuts Fixer: shortcuts that keep their target only in their item list (no LinkInfo), like some uninstaller shortcuts, are now checked. Shortcuts that could not be checked are written to the log.
+- Software Update: "Never update" is now "Ignore program", with a right-click menu, tooltips and a Status column (Ignored / This version skipped). Microsoft programs are hidden by default ("Hide Microsoft" shows them) and left out of Update all.
+- Settings: Copy debug log and Open log folder. The settings page scrolls in small windows.
+
 ## 1.7.0
 
 - Disk Cleaner: after Analyze, "Show files" (or a double-click on an item) lists every file it would delete: name, size, date and folder, biggest first, with search, Open folder and Save list (.txt or .csv). Untick files to keep them this time.

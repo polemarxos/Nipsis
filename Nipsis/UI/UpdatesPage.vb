@@ -19,6 +19,8 @@ Public Class UpdatesPage
     Private ReadOnly _skip As FlatButton
     Private ReadOnly _unignore As FlatButton
     Private ReadOnly _showIgnored As New CheckBox With {.AutoSize = True, .Margin = New Padding(6, 8, 8, 0)}
+    Private ReadOnly _hideMicrosoft As New CheckBox With {.AutoSize = True, .Margin = New Padding(6, 8, 8, 0)}
+    Private ReadOnly _tips As New ToolTip()
     Private _found As New List(Of WingetUpdate)
     Private _checked As Boolean
 
@@ -27,21 +29,58 @@ Public Class UpdatesPage
         AddButton(Lang.Tr("Check for updates"), ButtonKind.Neutral, ChrW(&HE72C), AddressOf CheckUpdates)
         _updateSel = AddButton(Lang.Tr("Update ticked"), ButtonKind.Primary, ChrW(&HE896), AddressOf UpdateTicked)
         _updateAll = AddButton(Lang.Tr("Update all"), ButtonKind.Neutral, ChrW(&HE896), AddressOf UpdateAll)
-        _ignore = AddButton(Lang.Tr("Never update"), ButtonKind.Neutral, ChrW(&HE711), AddressOf IgnoreSelected)
+        _ignore = AddButton(Lang.Tr("Ignore program"), ButtonKind.Neutral, ChrW(&HE711), AddressOf IgnoreSelected)
         _skip = AddButton(Lang.Tr("Skip this version"), ButtonKind.Neutral, ChrW(&HE893), AddressOf SkipSelected)
         _unignore = AddButton(Lang.Tr("Stop ignoring"), ButtonKind.Neutral, ChrW(&HE72C), AddressOf UnignoreSelected)
         AddSelectButtons(Function() _list)
         _showIgnored.Text = Lang.Tr("Show ignored")
         Toolbar.Controls.Add(_showIgnored)
+        _hideMicrosoft.Text = Lang.Tr("Hide Microsoft")
+        _hideMicrosoft.Checked = AppSettings.Current.UpdatesHideMicrosoft
+        Toolbar.Controls.Add(_hideMicrosoft)
         AddHandler _showIgnored.CheckedChanged, Sub() Fill()
-        DisableWhileBusy(_showIgnored)
+        AddHandler _hideMicrosoft.CheckedChanged, Sub()
+                                                      AppSettings.Current.UpdatesHideMicrosoft = _hideMicrosoft.Checked
+                                                      AppSettings.Current.Save()
+                                                      Fill()
+                                                  End Sub
+        DisableWhileBusy(_showIgnored, _hideMicrosoft)
+        _tips.SetToolTip(_ignore, Lang.Tr("Select a program in the list (or right-click it): Nipsis will never update it."))
+        _tips.SetToolTip(_skip, Lang.Tr("Select a program in the list (or right-click it): this version is skipped; newer ones are offered again."))
+        _tips.SetToolTip(_unignore, Lang.Tr("Tick Show ignored, select an ignored program and press this to offer its updates again."))
+        _tips.SetToolTip(_hideMicrosoft, Lang.Tr("Microsoft programs (runtimes, Visual C++, .NET...) are usually updated by Windows Update or their own installers."))
         For Each b In {_updateSel, _updateAll, _ignore, _skip, _unignore}
             b.Enabled = False
         Next
 
-        _list = MakeList("Program|260", "Id|230", "Installed|120", "Available|120", "Source|90")
+        _list = MakeList("Program|260", "Id|230", "Installed|110", "Available|110", "Status|150")
         _list.CheckBoxes = True
         _list.ShowItemToolTips = True
+        ' right-click: the same actions for the row under the mouse
+        Dim menu As New ContextMenuStrip With {.Font = UiTheme.BodyFont}
+        Dim mIgnore = menu.Items.Add(Lang.Tr("Ignore program (never update)"), Nothing, Sub() IgnoreSelected())
+        Dim mSkip = menu.Items.Add(Lang.Tr("Skip this version"), Nothing, Sub() SkipSelected())
+        Dim mUn = menu.Items.Add(Lang.Tr("Stop ignoring"), Nothing, Sub() UnignoreSelected())
+        AddHandler menu.Opening, Sub(sender, e)
+                                     Dim sel = SelectedUpdates()
+                                     If sel.Count = 0 OrElse IsBusy Then
+                                         e.Cancel = True
+                                         Return
+                                     End If
+                                     mIgnore.Enabled = sel.Any(Function(u) Not IsIgnored(u))
+                                     mSkip.Enabled = sel.Any(Function(u) Not IsIgnored(u))
+                                     mUn.Enabled = sel.Any(Function(u) IsIgnored(u))
+                                 End Sub
+        AddHandler _list.MouseDown, Sub(sender, e)
+                                        If e.Button <> MouseButtons.Right Then Return
+                                        Dim hit = _list.HitTest(e.Location).Item
+                                        If hit IsNot Nothing AndAlso Not hit.Selected Then
+                                            _list.SelectedItems.Clear()
+                                            hit.Selected = True
+                                        End If
+                                    End Sub
+        UiTheme.StyleMenu(menu)
+        _list.ContextMenuStrip = menu
         AddHandler _list.ItemChecked, Sub() UpdateButtons()
         AddHandler _list.SelectedIndexChanged, Sub() UpdateButtons()
 
@@ -72,6 +111,25 @@ Public Class UpdatesPage
         Return s.WingetSkipped.TryGetValue(u.Id, v) AndAlso v = u.Available
     End Function
 
+    ''' <summary>A Microsoft program while "Hide Microsoft" is on.</summary>
+    Private Shared Function IsHiddenMicrosoft(u As WingetUpdate) As Boolean
+        Return AppSettings.Current.UpdatesHideMicrosoft AndAlso WingetCore.IsMicrosoft(u)
+    End Function
+
+    ''' <summary>Left out of Update all and of the ticks: ignored, skipped or a hidden Microsoft program.</summary>
+    Private Shared Function IsExcluded(u As WingetUpdate) As Boolean
+        Return IsIgnored(u) OrElse IsHiddenMicrosoft(u)
+    End Function
+
+    Private Shared Function StatusText(u As WingetUpdate) As String
+        Dim s = AppSettings.Current
+        If s.WingetIgnored.Contains(u.Id, StringComparer.OrdinalIgnoreCase) Then Return Lang.Tr("Ignored")
+        Dim v As String = Nothing
+        If s.WingetSkipped.TryGetValue(u.Id, v) AndAlso v = u.Available Then Return Lang.Tr("This version skipped")
+        If u.IdTruncated Then Return Lang.Tr("Only with Update all")
+        Return ""
+    End Function
+
     Private Function SelectedUpdates() As List(Of WingetUpdate)
         Return _list.SelectedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing AndAlso TypeOf i.Tag Is WingetUpdate).
                     Select(Function(i) DirectCast(i.Tag, WingetUpdate)).ToList()
@@ -79,14 +137,14 @@ Public Class UpdatesPage
 
     Private Function TickedUpdates() As List(Of WingetUpdate)
         Return _list.CheckedItems.Cast(Of ListViewItem)().Where(Function(i) i IsNot Nothing AndAlso TypeOf i.Tag Is WingetUpdate).
-                    Select(Function(i) DirectCast(i.Tag, WingetUpdate)).Where(Function(u) Not u.IdTruncated AndAlso Not IsIgnored(u)).ToList()
+                    Select(Function(i) DirectCast(i.Tag, WingetUpdate)).Where(Function(u) Not u.IdTruncated AndAlso Not IsExcluded(u)).ToList()
     End Function
 
     Private Sub UpdateButtons()
         If IsBusy Then Return
         Dim sel = SelectedUpdates()
         _updateSel.Enabled = TickedUpdates().Count > 0
-        _updateAll.Enabled = _found.Any(Function(u) Not IsIgnored(u))
+        _updateAll.Enabled = _found.Any(Function(u) Not IsExcluded(u))
         _ignore.Enabled = sel.Any(Function(u) Not IsIgnored(u))
         _skip.Enabled = sel.Any(Function(u) Not IsIgnored(u))
         _unignore.Enabled = sel.Any(Function(u) IsIgnored(u))
@@ -150,15 +208,20 @@ Public Class UpdatesPage
         _list.BeginUpdate()
         _list.Items.Clear()
         Dim ignoredCount As Integer = 0
+        Dim microsoftCount As Integer = 0
         For Each u In _found
             Dim ignored As Boolean = IsIgnored(u)
             If ignored Then ignoredCount += 1
             If ignored AndAlso Not _showIgnored.Checked Then Continue For
+            If Not ignored AndAlso IsHiddenMicrosoft(u) Then
+                microsoftCount += 1
+                Continue For
+            End If
             Dim it As New ListViewItem(u.Name) With {.Tag = u, .Checked = Not u.IdTruncated AndAlso Not ignored}
             it.SubItems.Add(u.Id)
             it.SubItems.Add(u.Version)
             it.SubItems.Add(u.Available)
-            it.SubItems.Add(u.Source)
+            it.SubItems.Add(StatusText(u))
             If ignored Then
                 it.ForeColor = UiTheme.SubText
                 it.ToolTipText = Lang.Tr("Ignored: Nipsis does not update this one.")
@@ -169,13 +232,13 @@ Public Class UpdatesPage
             _list.Items.Add(it)
         Next
         _list.EndUpdate()
-        Dim pending As Integer = _found.Count - ignoredCount
-        If pending = 0 Then
-            SetStatus(Lang.Tr("All programs winget knows about are up to date."), UiTheme.Good)
-        Else
-            SetStatus(Lang.Tr("{0} update(s) available.", pending), UiTheme.Accent)
-        End If
-        If ignoredCount > 0 Then SetStatus(Lang.Tr("{0} update(s) available.", pending) & " " & Lang.Tr("{0} ignored.", ignoredCount), If(pending = 0, UiTheme.Good, UiTheme.Accent))
+        Dim pending As Integer = _found.Count - ignoredCount - microsoftCount
+        Dim parts As New List(Of String)
+        parts.Add(If(pending = 0, Lang.Tr("No updates to install."), Lang.Tr("{0} update(s) available.", pending)))
+        If ignoredCount > 0 Then parts.Add(Lang.Tr("{0} ignored.", ignoredCount))
+        If microsoftCount > 0 Then parts.Add(Lang.Tr("{0} Microsoft hidden.", microsoftCount))
+        If pending > 0 Then parts.Add(Lang.Tr("To ignore one, select it and press Ignore program, or right-click it."))
+        SetStatus(String.Join("  ", parts), If(pending = 0, UiTheme.Good, UiTheme.Accent))
         UpdateButtons()
     End Sub
 
@@ -211,10 +274,10 @@ Public Class UpdatesPage
 
     ''' <summary>Every update that is not ignored. Ones winget showed with a shortened id cannot be named, so they are left out when anything is ignored.</summary>
     Private Async Sub UpdateAll()
-        Dim pending = _found.Where(Function(u) Not IsIgnored(u)).ToList()
+        Dim pending = _found.Where(Function(u) Not IsExcluded(u)).ToList()
         If pending.Count = 0 Then Return
         If Not Confirm(Lang.Tr("Install every available update? Close your other programs first.")) Then Return
-        Dim anyIgnored As Boolean = _found.Any(Function(u) IsIgnored(u))
+        Dim anyIgnored As Boolean = _found.Any(Function(u) IsExcluded(u))
         If Not anyIgnored AndAlso pending.Any(Function(u) u.IdTruncated) Then
             ' nothing ignored: winget can do them all itself, including the shortened ids
             _output.Clear()

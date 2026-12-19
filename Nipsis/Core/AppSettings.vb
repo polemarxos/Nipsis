@@ -31,6 +31,8 @@ Public Class AppSettings
     Public Property Theme As Integer = 0
     Public Property CheckForUpdates As Boolean = True
     ''' <summary>winget ids that are never updated by Nipsis.</summary>
+    ''' <summary>Software Update leaves Microsoft programs out of the list (they can be shown).</summary>
+    Public Property UpdatesHideMicrosoft As Boolean = True
     Public Property WingetIgnored As New List(Of String)
     ''' <summary>winget id -> a version to skip (offered again when a newer one comes out).</summary>
     Public Property WingetSkipped As New Dictionary(Of String, String)

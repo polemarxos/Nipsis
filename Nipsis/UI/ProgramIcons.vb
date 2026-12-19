@@ -1,0 +1,92 @@
+Imports System.Drawing
+Imports System.Drawing.Drawing2D
+Imports System.IO
+Imports System.Linq
+Imports System.Runtime.InteropServices
+Imports System.Windows.Forms
+
+''' <summary>The icons of installed programs: their registered icon, a Store app's logo, or the icon of their main .exe.</summary>
+Public Module ProgramIcons
+
+    <DllImport("user32.dll", CharSet:=CharSet.Unicode)>
+    Private Function PrivateExtractIcons(file As String, index As Integer, cx As Integer, cy As Integer, ByRef icon As IntPtr, ByRef id As Integer,
+                                         count As Integer, flags As Integer) As Integer
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Function DestroyIcon(h As IntPtr) As Boolean
+    End Function
+
+    ''' <summary>A square picture of the program's icon, or Nothing when there is none.</summary>
+    Public Function Load(p As InstalledProgram, size As Integer) As Bitmap
+        Try
+            Dim file As String = UninstallCore.IconFile(p.DisplayIcon)
+            If file <> "" AndAlso IO.File.Exists(file) Then
+                Dim ext As String = Path.GetExtension(file).ToLowerInvariant()
+                If ext = ".png" OrElse ext = ".jpg" OrElse ext = ".jpeg" OrElse ext = ".bmp" Then
+                    Using img = Image.FromFile(file)
+                        Return Fit(img, size)
+                    End Using
+                End If
+                Dim b = FromFile(file, UninstallCore.IconIndex(p.DisplayIcon), size)
+                If b IsNot Nothing Then Return b
+            End If
+            ' no usable icon: the first .exe in the install folder with the program's name, else any
+            If p.Kind = ProgramKind.Program AndAlso p.InstallLocation <> "" AndAlso Not UninstallCore.IsSharedFolder(p.InstallLocation) AndAlso Directory.Exists(p.InstallLocation) Then
+                Dim exes = Directory.GetFiles(p.InstallLocation, "*.exe").Where(Function(x) Not Path.GetFileName(x).StartsWith("unins", StringComparison.OrdinalIgnoreCase)).ToList()
+                Dim key As String = New String(UninstallCore.CleanName(p.Name).Where(Function(c) Char.IsLetterOrDigit(c)).ToArray()).ToLowerInvariant()
+                Dim best = exes.FirstOrDefault(Function(x) key.Length >= 3 AndAlso
+                                                   New String(Path.GetFileNameWithoutExtension(x).Where(Function(c) Char.IsLetterOrDigit(c)).ToArray()).ToLowerInvariant().Contains(key.Substring(0, Math.Min(key.Length, 5))))
+                If best Is Nothing Then best = exes.FirstOrDefault()
+                If best IsNot Nothing Then Return FromFile(best, 0, size)
+            End If
+        Catch
+        End Try
+        Return Nothing
+    End Function
+
+    Private Function FromFile(file As String, index As Integer, size As Integer) As Bitmap
+        Dim h As IntPtr = IntPtr.Zero
+        Dim id As Integer
+        Try
+            If PrivateExtractIcons(file, index, size, size, h, id, 1, 0) > 0 AndAlso h <> IntPtr.Zero Then
+                Using ic = Icon.FromHandle(h)
+                    Using bmp = ic.ToBitmap()
+                        Return Fit(bmp, size)
+                    End Using
+                End Using
+            End If
+        Catch
+        Finally
+            If h <> IntPtr.Zero Then DestroyIcon(h)
+        End Try
+        Return Nothing
+    End Function
+
+    Private Function Fit(img As Image, size As Integer) As Bitmap
+        Dim b As New Bitmap(size, size)
+        Using g = Graphics.FromImage(b)
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality
+            Dim scale As Single = Math.Min(size / CSng(img.Width), size / CSng(img.Height))
+            Dim w As Single = img.Width * scale, hh As Single = img.Height * scale
+            g.DrawImage(img, (size - w) / 2, (size - hh) / 2, w, hh)
+        End Using
+        Return b
+    End Function
+
+    ''' <summary>A plain stand-in icon (a window shape) in the theme's colours, for programs without one.</summary>
+    Public Function Placeholder(size As Integer, Optional glyph As String = Nothing) As Bitmap
+        Dim b As New Bitmap(size, size)
+        Using g = Graphics.FromImage(b)
+            ' DrawString with grey anti-aliasing: ClearType text on a transparent picture gets dark edges
+            g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAlias
+            Using f As New Font(UiTheme.IconFont(10).FontFamily, size * 0.62F, FontStyle.Regular, GraphicsUnit.Pixel),
+                  br As New SolidBrush(UiTheme.SubText),
+                  sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
+                g.DrawString(If(glyph, ChrW(&HE737)), f, br, New RectangleF(0, 0, size, size), sf)
+            End Using
+        End Using
+        Return b
+    End Function
+End Module

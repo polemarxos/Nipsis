@@ -6,8 +6,27 @@ Imports System.Text.RegularExpressions
 Imports System.Threading
 Imports Microsoft.Win32
 
+''' <summary>What kind of entry: a desktop program, a Windows update, a Microsoft Store app or a system component.</summary>
+Public Enum ProgramKind
+    Program = 0
+    Update = 1
+    StoreApp = 2
+    Component = 3
+End Enum
+
 ''' <summary>A program listed in Windows' "Installed apps".</summary>
 Public Class InstalledProgram
+    Public Property Kind As ProgramKind = ProgramKind.Program
+    ''' <summary>The icon the program registered ("C:\...\app.exe,0"), or a Store app's logo picture.</summary>
+    Public Property DisplayIcon As String = ""
+    ''' <summary>When one of the program's .exe files last ran (from Windows' Prefetch), when known.</summary>
+    Public Property LastUsed As Date?
+    ''' <summary>Store apps: the full package name used to remove it.</summary>
+    Public Property PackageFullName As String = ""
+    ''' <summary>Windows updates: "KB5034441".</summary>
+    Public Property HotfixId As String = ""
+    ''' <summary>The size was measured from the install folder (the program did not report one).</summary>
+    Public Property SizeMeasured As Boolean
     Public Property Name As String = ""
     Public Property Publisher As String = ""
     Public Property Version As String = ""
@@ -30,13 +49,15 @@ Public Class Leftover
     ''' <summary>Folder path, or a registry key like "HKCU\Software\Vendor\App".</summary>
     Public Property Path As String = ""
     Public Property SizeBytes As Long
+    ''' <summary>Ticked in the list at first (False for things that only might belong to the program).</summary>
+    Public Property Suggested As Boolean = True
 End Class
 
 ''' <summary>
 ''' Installed programs (the same list as Windows' "Installed apps"), their uninstallers, and a careful search for what
 ''' they leave behind. Leftovers are only folders and registry keys with the program's own name, never shared ones.
 ''' </summary>
-Public Module UninstallCore
+Partial Public Module UninstallCore
 
     Private Const UninstallKey As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
     Private Const UninstallKey32 As String = "SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
@@ -68,7 +89,8 @@ Public Module UninstallCore
                                 .UninstallString = If(TryCast(s.GetValue("UninstallString"), String), "").Trim(),
                                 .QuietUninstallString = If(TryCast(s.GetValue("QuietUninstallString"), String), "").Trim(),
                                 .InstallLocation = Environment.ExpandEnvironmentVariables(If(TryCast(s.GetValue("InstallLocation"), String), "")).Trim().Trim(""""c),
-                                .Hive = hive, .KeyPath = key & "\" & n}
+                                .Hive = hive, .KeyPath = key & "\" & n,
+                                .DisplayIcon = Environment.ExpandEnvironmentVariables(If(TryCast(s.GetValue("DisplayIcon"), String), "")).Trim()}
                             Dim size = s.GetValue("EstimatedSize")
                             If TypeOf size Is Integer Then p.SizeBytes = CLng(CUInt(CInt(size) And &H7FFFFFFF)) * 1024
                             p.InstallDate = ParseInstallDate(TryCast(s.GetValue("InstallDate"), String))
@@ -78,6 +100,13 @@ Public Module UninstallCore
                                          String.Equals(TryCast(s.GetValue("ReleaseType"), String), "Update", StringComparison.OrdinalIgnoreCase) OrElse
                                          String.Equals(TryCast(s.GetValue("ReleaseType"), String), "Security Update", StringComparison.OrdinalIgnoreCase) OrElse
                                          p.UninstallString = ""
+                            Dim release As String = If(TryCast(s.GetValue("ReleaseType"), String), "")
+                            If release.IndexOf("Update", StringComparison.OrdinalIgnoreCase) >= 0 OrElse release.Equals("Hotfix", StringComparison.OrdinalIgnoreCase) OrElse
+                               (s.GetValue("ParentKeyName") IsNot Nothing AndAlso Regex.IsMatch(name, "\bKB\d{6,7}\b")) Then
+                                p.Kind = ProgramKind.Update
+                            ElseIf p.IsSystem Then
+                                p.Kind = ProgramKind.Component
+                            End If
                             l.Add(p)
                         End Using
                     Catch
@@ -119,6 +148,8 @@ Public Module UninstallCore
 
     ''' <summary>Runs the program's own uninstaller and waits for it. Returns True when the program is gone from the list.</summary>
     Public Function Uninstall(p As InstalledProgram, ct As CancellationToken) As Boolean
+        If p.Kind = ProgramKind.StoreApp Then Return UninstallStoreApp(p)
+        If p.HotfixId <> "" Then Return UninstallHotfix(p, ct)
         Dim c = UninstallCommand(p)
         If c.Exe = "" Then Throw New InvalidOperationException(Lang.Tr("This program has no uninstaller."))
         Log.Write("Uninstalling " & p.Name & ": " & c.Exe & " " & c.Args)
@@ -157,6 +188,9 @@ Public Module UninstallCore
     End Function
 
     Public Function StillInstalled(p As InstalledProgram) As Boolean
+        Dim special As Boolean
+        If StillInstalledSpecial(p, special) Then Return special
+        If p.KeyPath = "" Then Return False
         Try
             Using k = If(p.Hive = "HKCU", Registry.CurrentUser, Registry.LocalMachine).OpenSubKey(p.KeyPath)
                 Return k IsNot Nothing
@@ -225,12 +259,13 @@ Public Module UninstallCore
     ''' Folders left behind: the install folder, and folders with the program's name (optionally under its publisher's
     ''' folder) in the usual places. A folder that holds another installed program is never offered.
     ''' </summary>
-    Public Function FindLeftoverFolders(p As InstalledProgram, roots As IEnumerable(Of String), others As IEnumerable(Of InstalledProgram)) As List(Of Leftover)
+    Public Function FindLeftoverFolders(p As InstalledProgram, roots As IEnumerable(Of String), others As IEnumerable(Of InstalledProgram),
+                                        Optional force As Boolean = False) As List(Of Leftover)
         Dim found As New List(Of Leftover)
         Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Dim otherLocations = others.Where(Function(o) o IsNot p AndAlso o.InstallLocation <> "").
                                    Select(Function(o) Path.TrimEndingDirectorySeparator(o.InstallLocation)).ToList()
-        Dim consider = Sub(folder As String)
+        Dim consider = Sub(folder As String, suggested As Boolean)
                            If String.IsNullOrWhiteSpace(folder) Then Return
                            Dim full As String
                            Try
@@ -239,31 +274,45 @@ Public Module UninstallCore
                                Return
                            End Try
                            If Not Directory.Exists(full) OrElse Not seen.Add(full) Then Return
-                           If CleanerCore.IsProtectedPath(full) OrElse roots.Any(Function(r) Path.TrimEndingDirectorySeparator(r).Equals(full, StringComparison.OrdinalIgnoreCase)) Then Return
+                           ' Program Files\App is fine; Program Files itself, a drive, Windows and the profile folders never are
+                           If IsSharedFolder(full) OrElse roots.Any(Function(r) Path.TrimEndingDirectorySeparator(r).Equals(full, StringComparison.OrdinalIgnoreCase)) Then Return
                            ' shared with another program that is still installed: leave it
                            If otherLocations.Any(Function(o) o.Equals(full, StringComparison.OrdinalIgnoreCase) OrElse o.StartsWith(full & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Then Return
                            If (File.GetAttributes(full) And FileAttributes.ReparsePoint) <> 0 Then Return
-                           found.Add(New Leftover With {.Path = full, .SizeBytes = FolderSize(full)})
+                           found.Add(New Leftover With {.Path = full, .SizeBytes = FolderSize(full), .Suggested = suggested})
                        End Sub
         ' the install folder only when its name matches the program: some installers register a shared folder
         ' (a games library, a tools folder) as their location
-        If p.InstallLocation <> "" AndAlso Path.IsPathRooted(p.InstallLocation) AndAlso LooksLike(Leaf_(p.InstallLocation), p) Then consider(p.InstallLocation)
+        If p.InstallLocation <> "" AndAlso Path.IsPathRooted(p.InstallLocation) Then
+            If LooksLike(Leaf_(p.InstallLocation), p) Then
+                consider(p.InstallLocation, True)
+            ElseIf force Then
+                consider(p.InstallLocation, False)                      ' offered, but not ticked: check it yourself
+            End If
+        End If
         Dim names = NameCandidates(p)
         Dim publisher As String = p.Publisher.Trim().TrimEnd("."c)
         For Each root In roots
             If String.IsNullOrEmpty(root) OrElse Not Directory.Exists(root) Then Continue For
             For Each n In names
-                consider(Path.Combine(root, n))
-                If publisher.Length >= 3 AndAlso Not Generic.Contains(publisher) Then consider(Path.Combine(root, publisher, n))
+                consider(Path.Combine(root, n), True)
+                If publisher.Length >= 3 AndAlso Not Generic.Contains(publisher) Then consider(Path.Combine(root, publisher, n), True)
             Next
         Next
         Return found
     End Function
 
-    Private Function FolderSize(f As String) As Long
+    Public Function FolderSize(f As String, Optional ct As CancellationToken = Nothing) As Long
         Try
-            Return New DirectoryInfo(f).EnumerateFiles("*", New EnumerationOptions With {.RecurseSubdirectories = True, .IgnoreInaccessible = True,
-                                                                                           .AttributesToSkip = FileAttributes.ReparsePoint}).Sum(Function(x) x.Length)
+            Dim total As Long = 0
+            For Each x In New DirectoryInfo(f).EnumerateFiles("*", New EnumerationOptions With {.RecurseSubdirectories = True, .IgnoreInaccessible = True,
+                                                                                                 .AttributesToSkip = FileAttributes.ReparsePoint})
+                ct.ThrowIfCancellationRequested()
+                total += x.Length
+            Next
+            Return total
+        Catch ex As OperationCanceledException
+            Throw
         Catch
             Return 0
         End Try
@@ -307,7 +356,7 @@ Public Module UninstallCore
                 End Try
             Next
         Next
-        If StillInstalled(p) Then found.Add(New Leftover With {.IsRegistry = True, .Path = p.Hive & "\" & p.KeyPath})
+        If p.KeyPath <> "" AndAlso p.Hive <> "" AndAlso StillInstalled(p) Then found.Add(New Leftover With {.IsRegistry = True, .Path = p.Hive & "\" & p.KeyPath})
         Return found
     End Function
 

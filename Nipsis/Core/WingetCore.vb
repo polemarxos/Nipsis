@@ -27,6 +27,11 @@ End Class
 ''' <summary>Program updates through Windows' own package manager (winget).</summary>
 Public Module WingetCore
 
+    ''' <summary>A Microsoft program (runtimes, Visual C++, .NET, Edge...), by its winget id or name.</summary>
+    Public Function IsMicrosoft(u As WingetUpdate) As Boolean
+        Return u.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) OrElse u.Name.StartsWith("Microsoft ", StringComparison.OrdinalIgnoreCase)
+    End Function
+
     ''' <summary>
     ''' Reads the table "winget upgrade" prints. The column titles are translated on non-English Windows, so the
     ''' columns are found from where each title starts in the line above the "-----" line, not from their names.

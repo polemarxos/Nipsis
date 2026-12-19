@@ -32,4 +32,37 @@ Public Module Log
             ' logging must never throw
         End Try
     End Sub
+
+    Public Function FilePath() As String
+        Return Path.Combine(AppSettings.DataFolder(), "app.log")
+    End Function
+
+    ''' <summary>
+    ''' The log for a bug report: a header (Nipsis and Windows versions) and the last part of the log (at most
+    ''' maxChars, the newest lines), so it can be pasted into a message.
+    ''' </summary>
+    Public Function ForReport(Optional maxChars As Integer = 60000) As String
+        Dim text As String = ""
+        SyncLock _lock
+            Try
+                Dim f As String = FilePath()
+                If File.Exists(f) Then
+                    Using fs As New FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), sr As New StreamReader(fs)
+                        text = sr.ReadToEnd()
+                    End Using
+                End If
+            Catch ex As Exception
+                text = "(could not read the log: " & ex.Message & ")"
+            End Try
+        End SyncLock
+        If text.Length > maxChars Then
+            text = text.Substring(text.Length - maxChars)
+            Dim nl As Integer = text.IndexOf(ControlChars.Lf)
+            If nl >= 0 Then text = "..." & Environment.NewLine & text.Substring(nl + 1)
+        End If
+        Dim header As String = "Nipsis " & GetType(Log).Assembly.GetName().Version.ToString(3) & " | " & Environment.OSVersion.VersionString &
+                               " | " & If(Environment.Is64BitOperatingSystem, "64-bit", "32-bit") & " | " & Globalization.CultureInfo.CurrentUICulture.Name &
+                               " | " & DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+        Return header & Environment.NewLine & If(text.Trim() = "", "(the log is empty)", text.TrimEnd())
+    End Function
 End Module

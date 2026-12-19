@@ -38,6 +38,7 @@ Public Class ShortcutsPage
         Dim found As List(Of BrokenShortcut) = Nothing
         Dim ok = Await RunAsync(Sub(ct) found = ShortcutsCore.FindBroken(ShortcutsCore.SearchFolders()), Lang.Tr("Looking for broken shortcuts..."))
         If Not ok Then Return
+        Log.Write("Shortcuts Fixer: " & found.Count & " broken" & If(ShortcutsCore.ScanNotes.Count > 0, "; not checked or not reported:" & Environment.NewLine & "  " & String.Join(Environment.NewLine & "  ", ShortcutsCore.ScanNotes.Take(200)), ""))
         _list.BeginUpdate()
         _list.Items.Clear()
         For Each b In found

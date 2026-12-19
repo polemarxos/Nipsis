@@ -1,6 +1,7 @@
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text
+Imports System.Linq
 
 ''' <summary>What a .lnk file points to (read straight from the file, no COM needed).</summary>
 Public Class LnkInfo
@@ -19,6 +20,8 @@ Public Class LnkInfo
     ''' spelling then depends on the code page of the PC that made the shortcut, so it is not fully certain.
     ''' </summary>
     Public Property TargetFromAnsi As Boolean
+    ''' <summary>The target came from the shortcut's item list (it had no LinkInfo).</summary>
+    Public Property FromIdList As Boolean
 End Class
 
 Public Class BrokenShortcut
@@ -48,8 +51,11 @@ Public Module ShortcutsCore
             Dim flags As UInteger = BitConverter.ToUInt32(data, &H14)
             Dim info As New LnkInfo With {.IsAdvertised = (flags And HasDarwinID) <> 0}
             Dim pos As Integer = 76
+            Dim idListPath As String = ""
             If (flags And HasLinkTargetIDList) <> 0 Then
-                pos += 2 + BitConverter.ToUInt16(data, pos)
+                Dim idSize As Integer = BitConverter.ToUInt16(data, pos)
+                idListPath = PathFromIdList(data, pos + 2, idSize)
+                pos += 2 + idSize
             End If
             If (flags And HasLinkInfo) <> 0 Then
                 Dim start As Integer = pos
@@ -107,6 +113,11 @@ Public Module ShortcutsCore
                 pos += blockSize
             End While
 
+            ' some shortcuts keep the target only in their item list (no LinkInfo): read the path from it
+            If info.TargetPath = "" AndAlso idListPath <> "" Then
+                info.TargetPath = idListPath
+                info.FromIdList = True
+            End If
             If info.TargetPath = "" AndAlso relative <> "" Then info.TargetPath = relative
             Return info
         Catch
@@ -147,6 +158,58 @@ Public Module ShortcutsCore
     Public Property AnsiCodePage As Integer = 0
 
     Private _ansi As Encoding
+    ''' <summary>
+    ''' The path in a shortcut's item list: a drive item ("C:\") followed by folder and file items, whose long
+    ''' Unicode names are in their 0xBEEF0004 extension block. Returns "" for anything else (Control Panel, libraries...).
+    ''' </summary>
+    Friend Function PathFromIdList(data As Byte(), start As Integer, size As Integer) As String
+        Try
+            Dim pos As Integer = start
+            Dim finish As Integer = Math.Min(data.Length, start + size)
+            Dim drive As String = ""
+            Dim parts As New List(Of String)
+            While pos + 2 <= finish
+                Dim itemSize As Integer = BitConverter.ToUInt16(data, pos)
+                If itemSize = 0 Then Exit While
+                If itemSize < 3 OrElse pos + itemSize > finish Then Return ""
+                Dim type As Integer = data(pos + 2)
+                If (type And &H70) = &H20 Then
+                    ' drive: "C:\" as ANSI text
+                    drive = ReadZString(data, pos + 3, False)
+                    parts.Clear()
+                ElseIf (type And &H70) = &H30 AndAlso drive <> "" Then
+                    Dim name As String = LongName(data, pos, itemSize)
+                    If name = "" Then name = ReadZString(data, pos + 14, (type And &H4) <> 0)
+                    If name = "" Then Return ""
+                    parts.Add(name)
+                End If
+                pos += itemSize
+            End While
+            If drive = "" OrElse drive.Length < 2 OrElse drive(1) <> ":"c Then Return ""
+            Return Path.Combine({drive.TrimEnd("\"c) & "\"}.Concat(parts).ToArray())
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    ''' <summary>The long Unicode name in a file item's 0xBEEF0004 extension block (layout by block version).</summary>
+    Private Function LongName(data As Byte(), itemStart As Integer, itemSize As Integer) As String
+        For i As Integer = itemStart + 4 To itemStart + itemSize - 8
+            If BitConverter.ToUInt32(data, i) = &HBEEF0004UI Then
+                Dim blockStart As Integer = i - 4
+                Dim version As Integer = BitConverter.ToUInt16(data, blockStart + 2)
+                Dim off As Integer = 18
+                If version >= 7 Then off += 18
+                If version >= 3 Then off += 2
+                If version >= 9 Then off += 4
+                If version >= 8 Then off += 4
+                If blockStart + off >= itemStart + itemSize Then Return ""
+                Return ReadZString(data, blockStart + off, True)
+            End If
+        Next
+        Return ""
+    End Function
+
     Private _ansiPage As Integer = -1
 
     ''' <summary>
@@ -226,7 +289,21 @@ Public Module ShortcutsCore
         Return l
     End Function
 
+    ''' <summary>Lines for the log about shortcuts whose target could not be checked (read the log when one is missed).</summary>
+    Public Property ScanNotes As New List(Of String)
+
+    Private Sub Diagnose(f As String, info As LnkInfo)
+        If info Is Nothing Then
+            ScanNotes.Add("not a readable shortcut: " & f)
+        ElseIf info.TargetPath = "" Then
+            ScanNotes.Add("no target path: " & f)
+        ElseIf Not IsBroken(info, f) AndAlso Not (File.Exists(Environment.ExpandEnvironmentVariables(info.TargetPath)) OrElse Directory.Exists(Environment.ExpandEnvironmentVariables(info.TargetPath))) Then
+            ScanNotes.Add("target missing but not reported (" & If(info.IsAdvertised, "installer shortcut", If(info.IsNetwork, "network", "drive type " & info.DriveType)) & "): " & f & " -> " & info.TargetPath)
+        End If
+    End Sub
+
     Public Function FindBroken(folders As List(Of KeyValuePair(Of String, String))) As List(Of BrokenShortcut)
+        ScanNotes = New List(Of String)
         Dim result As New List(Of BrokenShortcut)
         Dim opts As New EnumerationOptions With {.RecurseSubdirectories = True, .IgnoreInaccessible = True,
                                                  .AttributesToSkip = FileAttributes.ReparsePoint}
@@ -242,6 +319,7 @@ Public Module ShortcutsCore
                         info = ReadLnk(File.ReadAllBytes(f))
                     Catch
                     End Try
+                    Diagnose(f, info)
                     If IsBroken(info, f) Then
                         result.Add(New BrokenShortcut With {.LinkPath = f, .TargetPath = info.TargetPath, .Location = kv.Value})
                     End If
