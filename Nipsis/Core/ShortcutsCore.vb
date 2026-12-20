@@ -80,7 +80,9 @@ Public Module ShortcutsCore
                     End If
                     If volOff > 0 Then info.DriveType = CInt(BitConverter.ToUInt32(data, start + volOff + 4))
                 End If
-                If (liFlags And 2UI) <> 0 Then info.IsNetwork = True
+                ' a network link: no local path, or a mapped network drive (DRIVE_REMOTE). A folder on this PC that is
+                ' also shared on the network has both a local path on a fixed drive and a network part: it is local.
+                If (liFlags And 2UI) <> 0 AndAlso ((liFlags And 1UI) = 0 OrElse localPath = "" OrElse info.DriveType = 4) Then info.IsNetwork = True
                 If suffix = "" AndAlso suffixOff > 0 Then
                     suffix = ReadZString(data, start + suffixOff, False)
                     If HasHighBytes(data, start + suffixOff) Then info.TargetFromAnsi = True

@@ -172,6 +172,7 @@ Public Class DuplicatesPage
         If folders.Count = 0 Then Return
         Dim opts As DuplicateOptions = AppSettings.Current.DuplicateOptions()
         Dim groups As List(Of DuplicateGroup) = Nothing
+        Dim stats As New DuplicateStats()
         Dim ok = Await RunAsync(Sub(ct)
                                     groups = DuplicateCore.Find(folders, opts, Sub(p, pc)
                                                                                       If pc > 0 Then
@@ -180,8 +181,11 @@ Public Class DuplicatesPage
                                                                                       Else
                                                                                           SetStatus(Lang.Tr("Listing files... {0}", p))
                                                                                       End If
-                                                                                  End Sub, ct)
+                                                                                  End Sub, ct, stats)
                                 End Sub, Lang.Tr("Listing files..."))
+        Log.Write(String.Format("Duplicate Files: {0} folder(s) from {1}; compared {2} files, {3} with a possible copy; skipped {4} too small (under {5}), {6} of other types, {7} unreadable files, {8} unreadable folders; {9} group(s). Content={10} Name={11} Size={12} Time={13} Subfolders={14}",
+                                stats.Folders, String.Join(" | ", folders), stats.Compared, stats.Candidates, stats.TooSmall, Fmt.Bytes(opts.MinBytes), stats.OtherType,
+                                stats.Unreadable, stats.UnreadableFolders, If(groups Is Nothing, 0, groups.Count), opts.SameContent, opts.SameName, opts.SameSize, opts.SameTime, opts.IncludeSubfolders))
         If Not ok Then Return
         _byContent = opts.SameContent
         _filling = True
@@ -207,10 +211,15 @@ Public Class DuplicatesPage
         Next
         _list.EndUpdate()
         _filling = False
+        ' what was looked at, so an empty result can be understood (e.g. everything was under the size limit)
+        Dim looked As String = Lang.Tr("Compared {0} files in {1} folders.", Fmt.Number(stats.Compared), Fmt.Number(stats.Folders))
+        If stats.TooSmall > 0 Then looked &= " " & Lang.Tr("{0} smaller than {1} skipped.", Fmt.Number(stats.TooSmall), Fmt.Bytes(opts.MinBytes))
+        If stats.OtherType > 0 Then looked &= " " & Lang.Tr("{0} of other file types skipped.", Fmt.Number(stats.OtherType))
+        If stats.Unreadable > 0 Then looked &= " " & Lang.Tr("{0} could not be read.", Fmt.Number(stats.Unreadable))
         If groups.Count = 0 Then
-            SetStatus(Lang.Tr("No duplicate files found."), UiTheme.Good)
+            SetStatus(Lang.Tr("No duplicate files found.") & "  " & looked, UiTheme.Good)
         Else
-            SetStatus(Lang.Tr("{0} group(s) of duplicates; {1} can be freed.", groups.Count, Fmt.Bytes(groups.Sum(Function(g) g.Wasted))), UiTheme.Accent)
+            SetStatus(Lang.Tr("{0} group(s) of duplicates; {1} can be freed.", groups.Count, Fmt.Bytes(groups.Sum(Function(g) g.Wasted))) & "  " & looked, UiTheme.Accent)
         End If
         _delete.Enabled = _list.CheckedItems.Count > 0
     End Sub

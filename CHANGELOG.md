@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.2
+
+- Duplicate Files: after a search the status line says how many files were compared and how many were skipped (smaller than the size limit, other file types, unreadable), so an empty result can be understood. Each search is written to the log with its options.
+- Shortcuts Fixer: a shortcut to a folder that is also shared on the network was treated as a network shortcut and never reported when its target was gone.
+
 ## 1.9.1
 
 - Startup Manager: more icons load. Helpers without an icon of their own (Update.exe, update checkers, service .exe files) now show the icon of the program's main .exe next to them, or Windows' standard icon for the file. Icons that could not be read at the exact size are read at 32 px and scaled. Entries that still have no icon are written to the log.

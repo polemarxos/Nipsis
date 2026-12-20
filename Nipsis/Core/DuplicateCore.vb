@@ -45,6 +45,17 @@ End Class
 ''' and only the remaining candidates are read completely (SHA-256), so a large drive is checked quickly.
 ''' It can also match by name, size and modified time only (fast, but such files are not necessarily copies).
 ''' </summary>
+''' <summary>What a search looked at, to explain an empty result.</summary>
+Public Class DuplicateStats
+    Public Property Folders As Integer
+    Public Property Compared As Integer
+    Public Property TooSmall As Integer
+    Public Property OtherType As Integer
+    Public Property UnreadableFolders As Integer
+    Public Property Candidates As Integer
+    Public Property Unreadable As Integer
+End Class
+
 Public Module DuplicateCore
 
     Private Const PartialBytes As Integer = 64 * 1024
@@ -79,7 +90,8 @@ Public Module DuplicateCore
     End Function
 
     ''' <summary>Every file in the folders (once each), without the skipped folders, types and sizes.</summary>
-    Private Function ListFiles(folders As IEnumerable(Of String), o As DuplicateOptions, progress As Action(Of String, Integer), ct As CancellationToken) As List(Of FileEntry)
+    Private Function ListFiles(folders As IEnumerable(Of String), o As DuplicateOptions, progress As Action(Of String, Integer), ct As CancellationToken,
+                               stats As DuplicateStats) As List(Of FileEntry)
         Dim excluded = o.ExcludeFolders.Where(Function(x) Not String.IsNullOrWhiteSpace(x)) _
             .Select(Function(x) IO.Path.TrimEndingDirectorySeparator(IO.Path.GetFullPath(x))).ToList()
         Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
@@ -97,6 +109,7 @@ Public Module DuplicateCore
                 Dim cur As String = pending.Pop()
                 If IsExcluded(IO.Path.TrimEndingDirectorySeparator(cur), excluded) Then Continue While
                 Dim di As New DirectoryInfo(cur)
+                stats.Folders += 1
                 Try
                     If o.IncludeSubfolders Then
                         For Each sd In di.EnumerateDirectories("*", opts)
@@ -104,17 +117,25 @@ Public Module DuplicateCore
                         Next
                     End If
                     For Each fi In di.EnumerateFiles("*", opts)
-                        If fi.Length < minSize Then Continue For
-                        If o.Extensions.Count > 0 AndAlso Not o.Extensions.Contains(fi.Extension.TrimStart("."c)) Then Continue For
+                        If o.Extensions.Count > 0 AndAlso Not o.Extensions.Contains(fi.Extension.TrimStart("."c)) Then
+                            stats.OtherType += 1
+                            Continue For
+                        End If
+                        If fi.Length < minSize Then
+                            stats.TooSmall += 1
+                            Continue For
+                        End If
                         If Not seen.Add(fi.FullName) Then Continue For
                         result.Add(New FileEntry With {.FullPath = fi.FullName, .Size = fi.Length, .Modified = fi.LastWriteTime})
                         If result.Count Mod 500 = 0 Then progress?.Invoke(cur, 0)
                     Next
                 Catch ex As Exception When TypeOf ex IsNot OperationCanceledException
                     ' a folder that can't be read is skipped
+                    stats.UnreadableFolders += 1
                 End Try
             End While
         Next
+        stats.Compared = result.Count
         Return result
     End Function
 
@@ -129,11 +150,13 @@ Public Module DuplicateCore
     End Function
 
     Public Function Find(folders As IEnumerable(Of String), o As DuplicateOptions,
-                         Optional progress As Action(Of String, Integer) = Nothing, Optional ct As CancellationToken = Nothing) As List(Of DuplicateGroup)
+                         Optional progress As Action(Of String, Integer) = Nothing, Optional ct As CancellationToken = Nothing,
+                         Optional stats As DuplicateStats = Nothing) As List(Of DuplicateGroup)
+        If stats Is Nothing Then stats = New DuplicateStats()
         If Not o.AnyCriterion Then o.SameContent = True
         ' 1. every file, by what can be compared without reading it
         Dim byKey As New Dictionary(Of String, List(Of FileEntry))
-        For Each f In ListFiles(folders, o, progress, ct)
+        For Each f In ListFiles(folders, o, progress, ct, stats)
             Dim k As String = QuickKey(f, o)
             Dim l As List(Of FileEntry) = Nothing
             If Not byKey.TryGetValue(k, l) Then
@@ -144,6 +167,7 @@ Public Module DuplicateCore
         Next
 
         Dim candidates = byKey.Values.Where(Function(l) l.Count > 1).ToList()
+        stats.Candidates = candidates.Sum(Function(l) l.Count)
         Dim groups As New List(Of DuplicateGroup)
         If Not o.SameContent Then
             For Each l In candidates
@@ -159,7 +183,10 @@ Public Module DuplicateCore
                     ct.ThrowIfCancellationRequested()
                     Dim h As String = HashFile(f.FullPath, PartialBytes)
                     done += 1
-                    If h Is Nothing Then Continue For
+                    If h Is Nothing Then
+                        stats.Unreadable += 1
+                        Continue For
+                    End If
                     Dim l As List(Of FileEntry) = Nothing
                     If Not byPartial.TryGetValue(h, l) Then
                         l = New List(Of FileEntry)
@@ -178,7 +205,10 @@ Public Module DuplicateCore
                     For Each f In part
                         ct.ThrowIfCancellationRequested()
                         Dim h As String = HashFile(f.FullPath, -1)
-                        If h Is Nothing Then Continue For
+                        If h Is Nothing Then
+                            stats.Unreadable += 1
+                            Continue For
+                        End If
                         Dim l As List(Of FileEntry) = Nothing
                         If Not byFull.TryGetValue(h, l) Then
                             l = New List(Of FileEntry)

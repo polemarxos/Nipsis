@@ -116,7 +116,9 @@ Public Class ShortcutsTests
             Assert.True(ShortcutsCore.IsBroken(ShortcutsCore.ReadLnk(MakeLnk(missing))))
             ' removable drives, network places and installer shortcuts are never reported
             Assert.False(ShortcutsCore.IsBroken(ShortcutsCore.ReadLnk(MakeLnk(missing, 2))))
-            Assert.False(ShortcutsCore.IsBroken(ShortcutsCore.ReadLnk(MakeLnk(missing, 3, "", True))))
+            Assert.False(ShortcutsCore.IsBroken(ShortcutsCore.ReadLnk(MakeLnk(missing, 4, "", True))))
+            ' a folder of this PC that is also shared on the network is still local
+            Assert.True(ShortcutsCore.IsBroken(ShortcutsCore.ReadLnk(MakeLnk(missing, 3, "", True))))
             Assert.False(ShortcutsCore.IsBroken(New LnkInfo With {.TargetPath = missing, .IsAdvertised = True}))
             Assert.False(ShortcutsCore.IsBroken(New LnkInfo With {.TargetPath = ""}))
         End Using
