@@ -12,6 +12,10 @@ Public Class DuplicateOptionsDialog
     Private ReadOnly _size As New CheckBox With {.AutoSize = True}
     Private ReadOnly _time As New CheckBox With {.AutoSize = True}
     Private ReadOnly _content As New CheckBox With {.AutoSize = True}
+    Private ReadOnly _modeFiles As New RadioButton With {.AutoSize = True}
+    Private ReadOnly _modeSimilar As New RadioButton With {.AutoSize = True}
+    Private ReadOnly _level As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 260}
+    Private ReadOnly _similarNote As Label
     Private ReadOnly _minKB As New NumericUpDown With {.Minimum = 0, .Maximum = 1024 * 1024, .Width = 90}
     Private ReadOnly _allFiles As New RadioButton With {.AutoSize = True}
     Private ReadOnly _onlyTypes As New RadioButton With {.AutoSize = True}
@@ -54,13 +58,30 @@ Public Class DuplicateOptionsDialog
         _name.Text = Lang.Tr("Name")
         _size.Text = Lang.Tr("Size")
         _time.Text = Lang.Tr("Modified time")
-        line(_content)
-        line(_name, _size, _time)
+        _modeFiles.Text = Lang.Tr("Identical files")
+        _modeSimilar.Text = Lang.Tr("Similar pictures (resized, more compressed or rotated copies)")
+        line(_modeFiles)
+        Dim indent = Sub(p As Control) p.Margin = New Padding(22, p.Margin.Top, 0, p.Margin.Bottom)
+        indent(line(_content))
+        indent(line(_name, _size, _time))
         _warn = UiTheme.MakeLabel(Lang.Tr("Without Content, files that only share a name, size or time are listed too: they may be different files. Look before you remove them."), True)
         _warn.ForeColor = UiTheme.Warn
         _warn.MaximumSize = New Size(540, 0)
         _warn.AutoSize = True
+        indent(_warn)
         flow.Controls.Add(_warn)
+        line(_modeSimilar)
+        For Each lv In {"Very close (only the same photo saved again)", "Close (recommended)", "Loose (also edited copies; check them)"}
+            _level.Items.Add(Lang.Tr(lv))
+        Next
+        Dim levelLbl = UiTheme.MakeLabel(Lang.Tr("How alike:"))
+        indent(line(levelLbl, _level))
+        levelLbl.Margin = New Padding(0, 6, 6, 0)
+        _similarNote = UiTheme.MakeLabel(Lang.Tr("Each picture is looked at in small, so the same photo is found even when its size, quality or format differ. The best copy (most pixels) stays unticked. Look at them in the preview before removing. Reads jpg, png, bmp, gif and tif."), True)
+        _similarNote.MaximumSize = New Size(540, 0)
+        _similarNote.AutoSize = True
+        indent(_similarNote)
+        flow.Controls.Add(_similarNote)
 
         heading(Lang.Tr("Size"))
         Dim kbLbl = UiTheme.MakeLabel(Lang.Tr("Skip files smaller than"))
@@ -126,6 +147,9 @@ Public Class DuplicateOptionsDialog
         _size.Checked = s.DuplicateSameSize
         _time.Checked = s.DuplicateSameTime
         _content.Checked = s.DuplicateSameContent
+        _modeSimilar.Checked = s.DuplicateSimilar
+        _modeFiles.Checked = Not s.DuplicateSimilar
+        _level.SelectedIndex = Math.Clamp(s.DuplicateSimilarLevel, 0, 2)
         _minKB.Value = Math.Clamp(s.DuplicateMinKB, 0, 1024 * 1024)
         _onlyTypes.Checked = s.DuplicateOnlyTypes
         _allFiles.Checked = Not s.DuplicateOnlyTypes
@@ -139,6 +163,15 @@ Public Class DuplicateOptionsDialog
         Next
 
         AddHandler _content.CheckedChanged, Sub() UpdateState()
+        ' the two modes sit in different rows, so they are kept exclusive here
+        AddHandler _modeFiles.CheckedChanged, Sub()
+                                                  If _modeFiles.Checked Then _modeSimilar.Checked = False
+                                                  UpdateState()
+                                              End Sub
+        AddHandler _modeSimilar.CheckedChanged, Sub()
+                                                    If _modeSimilar.Checked Then _modeFiles.Checked = False
+                                                    UpdateState()
+                                                End Sub
         AddHandler _onlyTypes.CheckedChanged, Sub() UpdateState()
         UpdateState()
         UiTheme.Apply(Me)
@@ -168,9 +201,15 @@ Public Class DuplicateOptionsDialog
 
     Private Sub UpdateState()
         ' the same content always means the same size
-        _size.Enabled = Not _content.Checked
+        Dim files As Boolean = Not _modeSimilar.Checked
+        _content.Enabled = files
+        _name.Enabled = files
+        _time.Enabled = files
+        _size.Enabled = files AndAlso Not _content.Checked
         If _content.Checked Then _size.Checked = True
-        _warn.Visible = Not _content.Checked
+        _warn.Visible = files AndAlso Not _content.Checked
+        _level.Enabled = Not files
+        _similarNote.Visible = Not files
         _types.Enabled = _onlyTypes.Checked
         _other.Enabled = _onlyTypes.Checked
     End Sub
@@ -189,7 +228,7 @@ Public Class DuplicateOptionsDialog
     End Sub
 
     Private Sub Accept()
-        If Not (_content.Checked OrElse _name.Checked OrElse _size.Checked OrElse _time.Checked) Then
+        If Not _modeSimilar.Checked AndAlso Not (_content.Checked OrElse _name.Checked OrElse _size.Checked OrElse _time.Checked) Then
             _error.Text = Lang.Tr("Tick at least one of Content, Name, Size or Modified time.")
             Return
         End If
@@ -208,6 +247,8 @@ Public Class DuplicateOptionsDialog
         s.DuplicateOtherTypes = _other.Text.Trim()
         s.DuplicateExclude = _exclude.Items.Cast(Of String)().ToList()
         s.DuplicateSubfolders = _subfolders.Checked
+        s.DuplicateSimilar = _modeSimilar.Checked
+        s.DuplicateSimilarLevel = Math.Max(0, _level.SelectedIndex)
         s.Save()
         DialogResult = DialogResult.OK
         Close()

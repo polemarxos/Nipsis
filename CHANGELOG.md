@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- Duplicate Files: new "Similar pictures" mode in Options. It finds the same photo even when a copy was resized, saved with more compression, rotated by the camera or converted (jpg, png, bmp, gif, tif), by comparing how the pictures look instead of their bytes. Three levels: very close, close (recommended), loose. The best copy (most pixels, then the biggest file) stays unticked, the size column shows each picture's resolution, and a preview on the right shows the selected picture. Fingerprints are remembered, so a second search of the same folders is fast.
+
 ## 1.9.2
 
 - Duplicate Files: after a search the status line says how many files were compared and how many were skipped (smaller than the size limit, other file types, unreadable), so an empty result can be understood. Each search is written to the log with its options.

@@ -56,6 +56,9 @@ Public Class AppSettings
     Public Property DuplicateExclude As New List(Of String)
     ''' <summary>The duplicate finder also searches every subfolder of the chosen folders.</summary>
     Public Property DuplicateSubfolders As Boolean = True
+    ''' <summary>The duplicate finder looks for similar pictures instead of identical files.</summary>
+    Public Property DuplicateSimilar As Boolean
+    Public Property DuplicateSimilarLevel As Integer = 1
     Public Property DuplicateSameName As Boolean
     Public Property DuplicateSameSize As Boolean
     Public Property DuplicateSameTime As Boolean
@@ -72,7 +75,8 @@ Public Class AppSettings
         Dim o As New DuplicateOptions With {.SameName = DuplicateSameName, .SameSize = DuplicateSameSize, .SameTime = DuplicateSameTime,
                                             .SameContent = DuplicateSameContent, .MinBytes = DuplicateMinKB * 1024L,
                                             .ExcludeFolders = New List(Of String)(DuplicateExclude),
-                                            .IncludeSubfolders = DuplicateSubfolders}
+                                            .IncludeSubfolders = DuplicateSubfolders,
+                                            .SimilarPictures = DuplicateSimilar, .SimilarLevel = Math.Clamp(DuplicateSimilarLevel, 0, 2)}
         If DuplicateOnlyTypes Then
             For Each g In DuplicateCore.FileTypeGroups
                 If DuplicateTypeGroups.Contains(g.Name) Then
@@ -148,7 +152,7 @@ Public Class AppSettings
         If DuplicateExclude Is Nothing Then DuplicateExclude = New List(Of String)
         If DuplicateTypeGroups Is Nothing Then DuplicateTypeGroups = New List(Of String)
         If DuplicateOtherTypes Is Nothing Then DuplicateOtherTypes = ""
-        If Not (DuplicateSameName OrElse DuplicateSameSize OrElse DuplicateSameTime OrElse DuplicateSameContent) Then DuplicateSameContent = True
+        If Not (DuplicateSameName OrElse DuplicateSameSize OrElse DuplicateSameTime OrElse DuplicateSameContent OrElse DuplicateSimilar) Then DuplicateSameContent = True
         If Language Is Nothing Then Language = ""
     End Sub
 

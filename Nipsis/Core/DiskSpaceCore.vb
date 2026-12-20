@@ -18,6 +18,9 @@ Public Class FileEntry
     Public Property FullPath As String = ""
     Public Property Size As Long
     Public Property Modified As DateTime
+    ''' <summary>Pictures (similar-picture search): size in pixels, after the camera's rotation.</summary>
+    Public Property Width As Integer
+    Public Property Height As Integer
 End Class
 
 Public Class ExtensionStat

@@ -31,11 +31,15 @@ Public Class DuplicateOptions
     Public Property ExcludeFolders As New List(Of String)
     ''' <summary>Search inside every subfolder too (False = only the files directly in the chosen folders).</summary>
     Public Property IncludeSubfolders As Boolean = True
+    ''' <summary>Similar pictures: compared by how they look (resized, recompressed, rotated copies), not by bytes.</summary>
+    Public Property SimilarPictures As Boolean
+    ''' <summary>0 very close, 1 close, 2 loose.</summary>
+    Public Property SimilarLevel As Integer = 1
 
     ''' <summary>At least one way of comparing must be on; same content is used when none is.</summary>
     Public ReadOnly Property AnyCriterion As Boolean
         Get
-            Return SameName OrElse SameSize OrElse SameTime OrElse SameContent
+            Return SameName OrElse SameSize OrElse SameTime OrElse SameContent OrElse SimilarPictures
         End Get
     End Property
 End Class
@@ -90,7 +94,7 @@ Public Module DuplicateCore
     End Function
 
     ''' <summary>Every file in the folders (once each), without the skipped folders, types and sizes.</summary>
-    Private Function ListFiles(folders As IEnumerable(Of String), o As DuplicateOptions, progress As Action(Of String, Integer), ct As CancellationToken,
+    Public Function ListFiles(folders As IEnumerable(Of String), o As DuplicateOptions, progress As Action(Of String, Integer), ct As CancellationToken,
                                stats As DuplicateStats) As List(Of FileEntry)
         Dim excluded = o.ExcludeFolders.Where(Function(x) Not String.IsNullOrWhiteSpace(x)) _
             .Select(Function(x) IO.Path.TrimEndingDirectorySeparator(IO.Path.GetFullPath(x))).ToList()
