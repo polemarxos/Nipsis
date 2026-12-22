@@ -64,4 +64,20 @@ Public Class UpdaterTests
             Assert.False(IO.File.Exists(IO.Path.Combine(IO.Path.GetDirectoryName(cur), "Nipsis.old.exe")))
         End Using
     End Sub
+    <Fact>
+    Public Sub ExtractsTheExeFromTheZipInMemory()
+        Using d As New TestDir()
+            Dim ms As New IO.MemoryStream()
+            Using z As New IO.Compression.ZipArchive(ms, IO.Compression.ZipArchiveMode.Create, True)
+                Using w As New IO.StreamWriter(z.CreateEntry("Nipsis.exe").Open())
+                    w.Write("the exe")
+                End Using
+            End Using
+            Dim dest = IO.Path.Combine(d.Path, "Nipsis.new.exe")
+            Updater.ExtractExe(ms.ToArray(), dest)
+            Assert.Equal("the exe", IO.File.ReadAllText(dest))
+            Updater.CleanupOldExe(d.Path)
+            Assert.False(IO.File.Exists(dest))
+        End Using
+    End Sub
 End Class

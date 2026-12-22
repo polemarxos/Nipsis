@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.2
+
+- Updates write about a third of what they did: the download is kept in memory and checked there, only Nipsis.exe is written (once, next to the running exe, and checked against the release), and putting it in place is a rename. Before, the zip, the extracted exe and a copy of it were all written (about 150 MB per update; the installer-based updates before 1.11.0 wrote even more).
+
 ## 1.11.1
 
 - The log now records how much Nipsis writes to disk: at each start, for every job that wrote 5 MB or more (with the tool and the job), and in total when Nipsis closes. This shows which tool caused heavy writing.

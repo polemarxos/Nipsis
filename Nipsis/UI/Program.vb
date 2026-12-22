@@ -63,7 +63,7 @@ Public Module Program
             Dim prepared = Updater.PrepareAsync(info, Nothing).GetAwaiter().GetResult()
             If Not prepared.Verified Then Throw New InvalidOperationException("the download could not be verified")
             Updater.ReplaceRunningExe(prepared)
-            IO.File.WriteAllText(resultFile, "ok " & info.Version.ToString(3))
+            IO.File.WriteAllText(resultFile, "ok " & info.Version.ToString(3) & vbLf & "written " & ProcessIo.BytesWritten())
         Catch ex As Exception
             IO.File.WriteAllText(resultFile, "failed " & ex.ToString())
         End Try

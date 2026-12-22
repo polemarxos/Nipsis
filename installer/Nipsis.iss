@@ -73,6 +73,7 @@ Filename: "{app}\{#AppExe}"; Flags: nowait shellexec; Check: IsUpdateRun
 Type: filesandordirs; Name: "{app}\tools"
 ; the previous exe kept by an in-app update
 Type: files; Name: "{app}\Nipsis.old*.exe"
+Type: files; Name: "{app}\Nipsis.new.exe"
 Type: filesandordirs; Name: "{commonappdata}\Nipsis"
 
 [Code]

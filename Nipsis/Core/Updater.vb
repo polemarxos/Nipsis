@@ -3,6 +3,7 @@ Option Strict Off
 Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
+Imports System.Linq
 Imports System.IO.Compression
 Imports System.Net.Http
 Imports System.Reflection
@@ -402,17 +403,37 @@ Public Module Updater
         End Using
     End Function
 
-    Private Function ExtractExe(zipPath As String, outDir As String) As String
-        Using zip = ZipFile.OpenRead(zipPath)
+    Friend Function ExtractExe(zipBytes As Byte(), dest As String) As String
+        Using ms As New MemoryStream(zipBytes, False), zip As New ZipArchive(ms, ZipArchiveMode.Read)
             For Each entry In zip.Entries
                 If entry.Name.Equals("Nipsis.exe", StringComparison.OrdinalIgnoreCase) Then
-                    Dim dest As String = Path.Combine(outDir, "Nipsis.new.exe")
                     entry.ExtractToFile(dest, True)
                     Return dest
                 End If
             Next
         End Using
-        Throw New InvalidDataException(Tr("Nipsis.exe was not found inside {0}", Path.GetFileName(zipPath)))
+        Throw New InvalidDataException(Tr("Nipsis.exe was not found inside {0}", "Nipsis-win-x64.zip"))
+    End Function
+
+    Private Async Function DownloadBytesAsync(url As String, onProgress As Action(Of Integer)) As Task(Of Byte())
+        If Not IsGithubUrl(url) Then Throw New InvalidOperationException(Tr("Refusing to download from {0}", url))
+        Using req As New HttpRequestMessage(HttpMethod.Get, url)
+            req.Headers.Accept.ParseAdd("application/octet-stream")
+            Using resp = Await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead)
+                resp.EnsureSuccessStatusCode()
+                Dim total As Long = If(resp.Content.Headers.ContentLength, 0L)
+                Using src = Await resp.Content.ReadAsStreamAsync(), ms As New MemoryStream(If(total > 0 AndAlso total < Integer.MaxValue, CInt(total), 0))
+                    Dim buf(81919) As Byte
+                    Dim n As Integer = Await src.ReadAsync(buf, 0, buf.Length)
+                    While n > 0
+                        ms.Write(buf, 0, n)
+                        If total > 0 AndAlso onProgress IsNot Nothing Then onProgress(CInt(ms.Length * 100L \ total))
+                        n = Await src.ReadAsync(buf, 0, buf.Length)
+                    End While
+                    Return ms.ToArray()
+                End Using
+            End Using
+        End Using
     End Function
 
     ''' <summary>Downloads the right file for this installation and checks its SHA-256 (Verified = True when it matched).</summary>
@@ -438,31 +459,39 @@ Public Module Updater
             Throw New InvalidDataException(Tr("{0} is not listed in the release's signed checksums, so it is not trusted.", name))
         End If
 
-        Dim folder As String = Path.Combine(SecureFolder.Invoke(), "update")
-        If Directory.Exists(folder) Then
+        ' to keep disk writes to a minimum (SSD wear), the zip is kept in memory and only Nipsis.exe is written,
+        ' once, next to the running exe; putting it in place afterwards is a rename, which writes no data
+        Dim old = Path.Combine(SecureFolder.Invoke(), "update")
+        If Directory.Exists(old) Then
             Try
-                Directory.Delete(folder, True)
+                Directory.Delete(old, True)                  ' left by versions before 1.11.2
             Catch
             End Try
         End If
-        Directory.CreateDirectory(folder)
-
-        Dim dest As String = Path.Combine(folder, name)
-        Await DownloadAsync(url, dest, onProgress)
+        Dim zipBytes As Byte() = Await DownloadBytesAsync(url, onProgress)
 
         Dim verified As Boolean = False
         If expected <> "" Then
-            Dim actual As String = Sha256File(dest)
+            Dim actual As String = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant()
             If Not actual.Equals(expected, StringComparison.OrdinalIgnoreCase) Then
-                File.Delete(dest)
                 Throw New InvalidDataException(Tr("The downloaded file does not match the SHA-256 checksum published with the release. It was deleted."))
             End If
             verified = True
         End If
 
-        Dim result As New PreparedUpdate With {.Info = info, .Verified = verified, .UseInstaller = bySetup}
-        result.FilePath = If(bySetup, dest, ExtractExe(dest, folder))
+        Dim target As String = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath), "Nipsis.new.exe")
+        Dim result As New PreparedUpdate With {.Info = info, .Verified = verified, .UseInstaller = False}
+        result.FilePath = ExtractExe(zipBytes, target)
         result.FileSha256 = Sha256File(result.FilePath)
+        ' the release also lists Nipsis.exe itself: the extracted file must match it too
+        Dim exeExpected As String = HashFromSums(sums, "Nipsis.exe")
+        If exeExpected <> "" AndAlso Not exeExpected.Equals(result.FileSha256, StringComparison.OrdinalIgnoreCase) Then
+            Try
+                File.Delete(result.FilePath)
+            Catch
+            End Try
+            Throw New InvalidDataException(Tr("The downloaded file does not match the SHA-256 checksum published with the release. It was deleted."))
+        End If
         Return result
     End Function
 
@@ -510,12 +539,14 @@ Public Module Updater
         Recheck(prepared)
         File.Move(cur, old)
         Try
-            File.Copy(prepared.FilePath, cur, False)
+            ' same folder (normal case): a rename, no data is written again
+            File.Move(prepared.FilePath, cur)
             If Not Sha256File(cur).Equals(prepared.FileSha256, StringComparison.OrdinalIgnoreCase) Then
                 Throw New InvalidDataException(Tr("The new Nipsis.exe was not written correctly. Nothing was changed."))
             End If
         Catch
             Try
+                If File.Exists(cur) AndAlso Not File.Exists(prepared.FilePath) Then File.Move(cur, prepared.FilePath)
                 If File.Exists(cur) Then File.Delete(cur)
                 File.Move(old, cur)
             Catch ex2 As Exception
@@ -530,7 +561,7 @@ Public Module Updater
     Public Sub CleanupOldExe(Optional folder As String = Nothing)
         Try
             Dim dir As String = If(folder, Path.GetDirectoryName(Environment.ProcessPath))
-            For Each f In Directory.GetFiles(dir, "Nipsis.old*.exe")
+            For Each f In Directory.GetFiles(dir, "Nipsis.old*.exe").Concat(Directory.GetFiles(dir, "Nipsis.new.exe"))
                 Try
                     File.Delete(f)
                 Catch

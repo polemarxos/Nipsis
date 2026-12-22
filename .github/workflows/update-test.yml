@@ -48,12 +48,15 @@ jobs:
           $r = Get-Content $result -Raw
           "Result: $r"
           if (-not $r.StartsWith("ok ")) { throw "update failed: $r" }
-          "LATEST=$($r.Substring(3).Trim())" >> $env:GITHUB_ENV
+          $lines = $r -split "`n"
+          "LATEST=$($lines[0].Substring(3).Trim())" >> $env:GITHUB_ENV
+          if ($lines.Count -gt 1) { "Bytes the update wrote: $($lines[1])" }
 
       - name: Check the new exe
         shell: pwsh
         run: |
           if (-not (Test-Path "$env:DIR\Nipsis.old.exe")) { throw "the previous exe was not kept as Nipsis.old.exe" }
+          if (Test-Path "$env:DIR\Nipsis.new.exe") { throw "Nipsis.new.exe was left behind" }
           $out = "$env:RUNNER_TEMP\version.txt"
           Start-Process "$env:DIR\Nipsis.exe" -ArgumentList "--version-to", "`"$out`"" -Wait
           $v = (Get-Content $out -Raw).Trim()
