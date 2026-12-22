@@ -83,8 +83,17 @@ Public Class MainForm
         UiTheme.ApplyTitleBar(Me)
     End Sub
 
+    Private ReadOnly _started As DateTime = DateTime.Now
+
+    Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)
+        Log.Write("Closed after " & CInt((DateTime.Now - _started).TotalMinutes) & " min; this run wrote " & Fmt.Bytes(ProcessIo.BytesWritten()) &
+                  " and read " & Fmt.Bytes(ProcessIo.BytesRead()))
+        MyBase.OnFormClosed(e)
+    End Sub
+
     Protected Overrides Async Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
+        Log.Write("Started Nipsis " & Updater.CurrentVersion().ToString(3) & " (written while starting: " & Fmt.Bytes(ProcessIo.BytesWritten()) & ")")
         ' after an update: remove the previous exe and show the new version in Windows' installed apps
         Updater.CleanupOldExe()
         Updater.SyncInstalledVersion()

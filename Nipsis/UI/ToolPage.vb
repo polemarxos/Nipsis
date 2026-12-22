@@ -167,6 +167,7 @@ Public Class ToolPage
         _cancel.Visible = True
         If startText <> "" Then SetStatus(startText)
         Dim ok As Boolean = False
+        Dim writtenBefore As Long = ProcessIo.BytesWritten()
         Try
             Dim token = _cts.Token
             Await Task.Run(Sub() work(token), token)
@@ -178,6 +179,9 @@ Public Class ToolPage
             SetStatus(ex.Message, UiTheme.Danger)
             MessageBox.Show(FindForm(), ex.Message, "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
+            ' how much each job wrote, so heavy writing can be traced to the tool that did it
+            Dim wrote As Long = ProcessIo.BytesWritten() - writtenBefore
+            If wrote >= 5L * 1024 * 1024 Then Log.Write(Title & " (" & startText & "): wrote " & Fmt.Bytes(wrote))
             _cts.Dispose()
             _cts = Nothing
             _progress.Visible = False

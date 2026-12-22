@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1
+
+- The log now records how much Nipsis writes to disk: at each start, for every job that wrote 5 MB or more (with the tool and the job), and in total when Nipsis closes. This shows which tool caused heavy writing.
+
 ## 1.11.0
 
 - Updates no longer download and run the installer. Every copy, installed with Setup or not, downloads the small standalone zip, checks its SHA-256 against the release and replaces Nipsis.exe in place (the previous exe is kept as Nipsis.old.exe until the next start), then restarts. Windows' "Installed apps" shows the new version.
