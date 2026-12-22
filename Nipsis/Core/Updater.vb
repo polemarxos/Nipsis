@@ -324,7 +324,7 @@ Public Module Updater
                     info.InstallerUrl = url
                     info.InstallerName = name
                     info.InstallerSha256 = sha
-                ElseIf name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) AndAlso name.IndexOf("win-x64", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                ElseIf name.Equals("Nipsis-win-x64.zip", StringComparison.OrdinalIgnoreCase) Then
                     info.ZipUrl = url
                     info.ZipName = name
                     info.ZipSha256 = sha
@@ -427,15 +427,13 @@ Public Module Updater
             If info.ZipSha256 = "" Then info.ZipSha256 = HashFromSums(sums, info.ZipName)
         End If
 
-        Dim bySetup As Boolean = IsInstalledBySetup()
-        Dim url As String, name As String, expected As String
-        If bySetup AndAlso info.InstallerUrl <> "" Then
-            url = info.InstallerUrl : name = info.InstallerName : expected = info.InstallerSha256
-        ElseIf Not bySetup AndAlso info.ZipUrl <> "" Then
-            url = info.ZipUrl : name = info.ZipName : expected = info.ZipSha256
-        Else
+        ' every copy (installed with Setup or not) updates from the small standalone zip, by its exact name, and
+        ' replaces its own exe; the installer is only for the first installation
+        If info.ZipUrl = "" OrElse Not info.ZipName.Equals("Nipsis-win-x64.zip", StringComparison.OrdinalIgnoreCase) Then
             Throw New InvalidOperationException(Tr("This release has no download that fits how Nipsis is installed here. Open the releases page and update manually."))
         End If
+        Dim bySetup As Boolean = False
+        Dim url As String = info.ZipUrl, name As String = info.ZipName, expected As String = info.ZipSha256
         If SigningRequired AndAlso expected = "" Then
             Throw New InvalidDataException(Tr("{0} is not listed in the release's signed checksums, so it is not trusted.", name))
         End If
@@ -490,6 +488,81 @@ Public Module Updater
     Public Sub LaunchInstaller(installerPath As String)
         Dim ping As String = """" & System32("ping.exe") & """"
         StartCmd(ping & " -n 3 127.0.0.1 >nul & start """" """ & installerPath & """ /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1")
+    End Sub
+
+    ''' <summary>
+    ''' Puts the new exe in place of the running one. Windows lets a running exe be renamed, so the current file
+    ''' becomes "Nipsis.old.exe" and the new one takes its name; the next start removes the old file. If anything
+    ''' fails, the old exe is put back, so Nipsis never ends up without its exe.
+    ''' </summary>
+    Public Sub ReplaceRunningExe(prepared As PreparedUpdate, Optional current As String = Nothing)
+        Dim cur As String = If(current, Environment.ProcessPath)
+        Dim folder As String = Path.GetDirectoryName(cur)
+        Dim old As String = Path.Combine(folder, Path.GetFileNameWithoutExtension(cur) & ".old.exe")
+        If File.Exists(old) Then
+            Try
+                File.Delete(old)
+            Catch
+                ' still locked by a copy that is closing: use another name, it is removed at a later start
+                old = Path.Combine(folder, Path.GetFileNameWithoutExtension(cur) & ".old-" & DateTime.Now.Ticks & ".exe")
+            End Try
+        End If
+        Recheck(prepared)
+        File.Move(cur, old)
+        Try
+            File.Copy(prepared.FilePath, cur, False)
+            If Not Sha256File(cur).Equals(prepared.FileSha256, StringComparison.OrdinalIgnoreCase) Then
+                Throw New InvalidDataException(Tr("The new Nipsis.exe was not written correctly. Nothing was changed."))
+            End If
+        Catch
+            Try
+                If File.Exists(cur) Then File.Delete(cur)
+                File.Move(old, cur)
+            Catch ex2 As Exception
+                Log.Write("Could not put the old Nipsis.exe back", ex2)
+            End Try
+            Throw
+        End Try
+        Log.Write("Nipsis.exe replaced with version " & prepared.Info.Version.ToString(3) & " (previous kept as " & Path.GetFileName(old) & ")")
+    End Sub
+
+    ''' <summary>Removes the Nipsis.old*.exe files left by earlier updates (they can't be removed while the old copy runs).</summary>
+    Public Sub CleanupOldExe(Optional folder As String = Nothing)
+        Try
+            Dim dir As String = If(folder, Path.GetDirectoryName(Environment.ProcessPath))
+            For Each f In Directory.GetFiles(dir, "Nipsis.old*.exe")
+                Try
+                    File.Delete(f)
+                Catch
+                End Try
+            Next
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>
+    ''' After an update, "Installed apps" in Windows should show the new version: the installer's entry is updated
+    ''' to the running version (only for copies installed with Setup).
+    ''' </summary>
+    Public Sub SyncInstalledVersion()
+        If Not OperatingSystem.IsWindows() OrElse Not IsInstalledBySetup() Then Return
+        Try
+            Dim keyPath As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{5E3C9A71-2B8D-4F6E-A1C4-7D90B3E2F815}_is1"
+            Dim v As String = CurrentVersion().ToString(3)
+            For Each hive In {Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryHive.CurrentUser}
+                Using root = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, Microsoft.Win32.RegistryView.Registry64),
+                      k = root.OpenSubKey(keyPath, True)
+                    If k Is Nothing Then Continue For
+                    If Not v.Equals(TryCast(k.GetValue("DisplayVersion"), String)) Then
+                        k.SetValue("DisplayVersion", v)
+                        k.SetValue("DisplayName", "Nipsis version " & v)
+                        Log.Write("Installed-apps entry set to version " & v)
+                    End If
+                End Using
+            Next
+        Catch ex As Exception
+            Log.Write("Could not update the installed-apps entry", ex)
+        End Try
     End Sub
 
     ''' <summary>Written by the swap script when the exe could not be replaced; read (and removed) at the next start.</summary>

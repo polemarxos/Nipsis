@@ -6,6 +6,18 @@ Public Module Program
 
     <STAThread>
     Public Sub Main(args As String())
+        ' hidden test modes used by .github/workflows/update-test.yml (no window)
+        Dim tIdx As Integer = Array.IndexOf(args, "--update-test")
+        If tIdx >= 0 AndAlso tIdx + 1 < args.Length Then
+            Updater.SecureFolder = AddressOf AdminFolder.Ensure
+            UpdateSelfTest(args(tIdx + 1))
+            Return
+        End If
+        Dim vIdx As Integer = Array.IndexOf(args, "--version-to")
+        If vIdx >= 0 AndAlso vIdx + 1 < args.Length Then
+            IO.File.WriteAllText(args(vIdx + 1), Updater.CurrentVersion().ToString(3))
+            Return
+        End If
         ' one copy at a time (the installer also uses this name to ask you to close Nipsis first)
         ' started by Restart(): wait until the old copy has closed
         Dim afterIdx As Integer = Array.IndexOf(args, "--after")
@@ -40,6 +52,21 @@ Public Module Program
             UiTheme.Apply(form)
             Application.Run(form)
         End Using
+    End Sub
+
+    ''' <summary>Checks for the newest release, downloads it and replaces this exe exactly like the update window does; writes the result.</summary>
+    Private Sub UpdateSelfTest(resultFile As String)
+        Try
+            Dim info = Updater.GetLatestAsync().GetAwaiter().GetResult()
+            If info Is Nothing Then Throw New InvalidOperationException("no release found")
+            If info.Version <= Updater.CurrentVersion() Then Throw New InvalidOperationException("this copy (" & Updater.CurrentVersion().ToString(3) & ") is not older than " & info.Version.ToString(3))
+            Dim prepared = Updater.PrepareAsync(info, Nothing).GetAwaiter().GetResult()
+            If Not prepared.Verified Then Throw New InvalidOperationException("the download could not be verified")
+            Updater.ReplaceRunningExe(prepared)
+            IO.File.WriteAllText(resultFile, "ok " & info.Version.ToString(3))
+        Catch ex As Exception
+            IO.File.WriteAllText(resultFile, "failed " & ex.ToString())
+        End Try
     End Sub
 
     ''' <summary>Closes Nipsis and opens it again (after a settings import).</summary>

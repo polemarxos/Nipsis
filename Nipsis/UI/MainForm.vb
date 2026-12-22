@@ -85,6 +85,9 @@ Public Class MainForm
 
     Protected Overrides Async Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
+        ' after an update: remove the previous exe and show the new version in Windows' installed apps
+        Updater.CleanupOldExe()
+        Updater.SyncInstalledVersion()
         If Updater.TakeUpdateFailure() Then
             MessageBox.Show(Me, Lang.Tr("The last update could not replace Nipsis.exe (the file was in use). Nipsis is still on the previous version; try the update again."),
                             "Nipsis", MessageBoxButtons.OK, MessageBoxIcon.Warning)

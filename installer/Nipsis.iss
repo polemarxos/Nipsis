@@ -71,6 +71,8 @@ Filename: "{app}\{#AppExe}"; Flags: nowait shellexec; Check: IsUpdateRun
 [UninstallDelete]
 ; downloaded tools and the update folder are removed with the app (settings in %AppData%\Nipsis stay)
 Type: filesandordirs; Name: "{app}\tools"
+; the previous exe kept by an in-app update
+Type: files; Name: "{app}\Nipsis.old*.exe"
 Type: filesandordirs; Name: "{commonappdata}\Nipsis"
 
 [Code]

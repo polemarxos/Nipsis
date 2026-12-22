@@ -71,14 +71,11 @@ Public Class UpdateDialog
                 Close()
                 Return
             End If
-            Updater.Recheck(prepared)
             Log.Write("Installing update " & _info.Version.ToString(3))
-            If prepared.UseInstaller Then
-                Updater.LaunchInstaller(prepared.FilePath)
-            Else
-                Updater.LaunchPortableSwap(prepared.FilePath)
-            End If
-            Application.Exit()
+            _status.Text = Lang.Tr("Installing...")
+            Updater.ReplaceRunningExe(prepared)
+            ' the new Nipsis.exe is in place: start it (it waits until this copy has closed)
+            Program.Restart()
         Catch ex As Exception
             Log.Write("Update failed", ex)
             _status.Text = ex.Message

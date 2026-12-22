@@ -1,0 +1,67 @@
+name: Update test
+
+# Builds the current code as an old version, installs it like Setup does (with unins000.exe next to it) and lets it
+# update itself from the newest GitHub release exactly like the update window: download the zip, check SHA-256,
+# replace Nipsis.exe. Then the new exe is started to check that it runs and reports the new version.
+on:
+  workflow_dispatch:
+    inputs:
+      old_version:
+        description: 'Version the test copy pretends to be'
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the old copy
+        run: >
+          dotnet publish Nipsis/Nipsis.vbproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -p:Version=${{ inputs.old_version }} -o old
+
+      - name: Install it in a folder with a space and a Greek name, like Setup
+        shell: pwsh
+        run: |
+          $dir = "C:\Program Files\Nipsis Δοκιμή"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item old\Nipsis.exe "$dir\Nipsis.exe"
+          Set-Content "$dir\unins000.exe" "stand-in for the uninstaller"
+          "DIR=$dir" >> $env:GITHUB_ENV
+
+      - name: Update it
+        shell: pwsh
+        run: |
+          $result = "$env:RUNNER_TEMP\update-result.txt"
+          $p = Start-Process "$env:DIR\Nipsis.exe" -ArgumentList "--update-test", "`"$result`"" -Wait -PassThru
+          if (-not (Test-Path $result)) { throw "no result written (exit code $($p.ExitCode))" }
+          $r = Get-Content $result -Raw
+          "Result: $r"
+          if (-not $r.StartsWith("ok ")) { throw "update failed: $r" }
+          "LATEST=$($r.Substring(3).Trim())" >> $env:GITHUB_ENV
+
+      - name: Check the new exe
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$env:DIR\Nipsis.old.exe")) { throw "the previous exe was not kept as Nipsis.old.exe" }
+          $out = "$env:RUNNER_TEMP\version.txt"
+          Start-Process "$env:DIR\Nipsis.exe" -ArgumentList "--version-to", "`"$out`"" -Wait
+          $v = (Get-Content $out -Raw).Trim()
+          "Old: ${{ inputs.old_version }}  New exe reports: $v  Newest release: $env:LATEST"
+          if ($v -ne $env:LATEST) { throw "the new exe reports $v, expected $env:LATEST" }
+          $sums = Invoke-RestMethod "https://github.com/polemarxos/Nipsis/releases/download/$env:LATEST/SHA256SUMS.txt"
+          $line = ($sums -split "`n" | Where-Object { $_ -match '\sNipsis\.exe\s*$' })
+          $hash = (Get-FileHash "$env:DIR\Nipsis.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($line -and -not $line.StartsWith($hash)) { throw "Nipsis.exe does not match the release's checksum" }
+          "Nipsis.exe matches the release: $hash"
+          Get-ChildItem $env:DIR | Format-Table Name, Length

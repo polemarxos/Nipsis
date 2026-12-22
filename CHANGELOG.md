@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0
+
+- Updates no longer download and run the installer. Every copy, installed with Setup or not, downloads the small standalone zip, checks its SHA-256 against the release and replaces Nipsis.exe in place (the previous exe is kept as Nipsis.old.exe until the next start), then restarts. Windows' "Installed apps" shows the new version.
+- New "Update test" workflow: builds the current code as an old version, installs it like Setup, lets it update itself from the newest release and checks that the new exe runs and matches the release's checksum.
+
 ## 1.10.0
 
 - Duplicate Files: new "Similar pictures" mode in Options. It finds the same photo even when a copy was resized, saved with more compression, rotated by the camera or converted (jpg, png, bmp, gif, tif), by comparing how the pictures look instead of their bytes. Three levels: very close, close (recommended), loose. The best copy (most pixels, then the biggest file) stays unticked, the size column shows each picture's resolution, and a preview on the right shows the selected picture. Fingerprints are remembered, so a second search of the same folders is fast.
