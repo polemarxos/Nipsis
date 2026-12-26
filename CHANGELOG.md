@@ -3,6 +3,7 @@
 ## 1.12.0
 
 - Similar pictures is much more accurate. Pictures are now compared in two steps: a perceptual hash (DCT) finds candidates, then a detailed check compares 16×16 thumbnails by shape (correlation, so brighter or darker copies still match) and colour. Copies turned 90°/180°/270° without a rotation tag are found too, and every picture in a group is compared with the group's best copy, so a group can no longer collect pictures that only look alike step by step. On a test set, "close" found 508 of 511 copies (the old method 434) with no wrong match among different photos, similar faces, two views of the same scene and screenshots of the same app.
+- New "Similar pictures test" workflow: makes test photos and copies on Windows and lets Nipsis group them with Windows' own picture reading. Result: every copy found at all three levels (incl. copies with an EXIF rotation tag), no wrong group.
 - The first similar-pictures search after updating reads every picture again (the fingerprints changed); later searches are fast again.
 
 ## 1.11.2
