@@ -13,6 +13,11 @@ Public Module Program
             UpdateSelfTest(args(tIdx + 1))
             Return
         End If
+        Dim sIdx As Integer = Array.IndexOf(args, "--similar-test")
+        If sIdx >= 0 AndAlso sIdx + 2 < args.Length Then
+            SimilarSelfTest(args(sIdx + 1), args(sIdx + 2))
+            Return
+        End If
         Dim vIdx As Integer = Array.IndexOf(args, "--version-to")
         If vIdx >= 0 AndAlso vIdx + 1 < args.Length Then
             IO.File.WriteAllText(args(vIdx + 1), Updater.CurrentVersion().ToString(3))
@@ -52,6 +57,31 @@ Public Module Program
             UiTheme.Apply(form)
             Application.Run(form)
         End Using
+    End Sub
+
+    ''' <summary>Groups the pictures of a folder exactly like the Similar pictures search (level "close") and writes the groups.</summary>
+    Private Sub SimilarSelfTest(folder As String, resultFile As String)
+        Dim lines As New List(Of String)
+        Try
+            Dim items As New List(Of (File As FileEntry, Print As PicturePrint))
+            For Each f In IO.Directory.GetFiles(folder)
+                Dim fi As New IO.FileInfo(f)
+                Dim p = PicturePrints.Make(f)
+                If p Is Nothing Then
+                    lines.Add("unreadable" & vbTab & fi.Name)
+                    Continue For
+                End If
+                items.Add((New FileEntry With {.FullPath = f, .Size = fi.Length, .Modified = fi.LastWriteTime}, p))
+            Next
+            For level As Integer = 0 To 2
+                For Each g In SimilarPictures.Group(items, level)
+                    lines.Add("group" & level & vbTab & String.Join(vbTab, g.Files.Select(Function(x) IO.Path.GetFileName(x.FullPath))))
+                Next
+            Next
+        Catch ex As Exception
+            lines.Add("failed" & vbTab & ex.ToString())
+        End Try
+        IO.File.WriteAllLines(resultFile, lines)
     End Sub
 
     ''' <summary>Checks for the newest release, downloads it and replaces this exe exactly like the update window does; writes the result.</summary>

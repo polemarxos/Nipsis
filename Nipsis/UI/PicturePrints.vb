@@ -14,13 +14,19 @@ Public Module PicturePrints
             Using fs As New FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete, 1 << 16),
                   img = Image.FromStream(fs, False, False)
                 Dim w As Integer = img.Width, h As Integer = img.Height
-                If w < 8 OrElse h < 8 Then Return Nothing
-                ' 1. down to 64×64 (fast enough on big photos), 2. turn as the camera says, 3. down to 9×8 grey
+                If w < 16 OrElse h < 16 Then Return Nothing
+                ' down to 64×64, turned the way the camera says; the matching itself is in SimilarPictures (tested)
                 Using small As New Bitmap(64, 64, PixelFormat.Format24bppRgb)
                     Using g = Graphics.FromImage(small)
                         g.InterpolationMode = InterpolationMode.HighQualityBilinear
                         g.PixelOffsetMode = PixelOffsetMode.Half
-                        g.DrawImage(img, New Rectangle(0, 0, 64, 64))
+                        g.CompositingQuality = CompositingQuality.HighQuality
+                        ' transparent parts (png, gif) are seen on white, like in a viewer
+                        g.Clear(Color.White)
+                        Using ia As New ImageAttributes()
+                            ia.SetWrapMode(WrapMode.TileFlipXY)              ' no dark edge from outside the picture
+                            g.DrawImage(img, New Rectangle(0, 0, 64, 64), 0, 0, w, h, GraphicsUnit.Pixel, ia)
+                        End Using
                     End Using
                     Dim turn = Rotation(img)
                     If turn <> RotateFlipType.RotateNoneFlipNone Then small.RotateFlip(turn)
@@ -28,24 +34,23 @@ Public Module PicturePrints
                        turn = RotateFlipType.Rotate90FlipX OrElse turn = RotateFlipType.Rotate270FlipX Then
                         Dim t = w : w = h : h = t
                     End If
-                    Using tiny As New Bitmap(9, 8, PixelFormat.Format24bppRgb)
-                        Using g = Graphics.FromImage(tiny)
-                            g.InterpolationMode = InterpolationMode.HighQualityBilinear
-                            g.PixelOffsetMode = PixelOffsetMode.Half
-                            g.DrawImage(small, New Rectangle(0, 0, 9, 8))
-                        End Using
-                        Dim gray(7, 8) As Byte
-                        Dim sum As Integer = 0
-                        For y As Integer = 0 To 7
-                            For x As Integer = 0 To 8
-                                Dim c = tiny.GetPixel(x, y)
-                                Dim v As Integer = (c.R * 299 + c.G * 587 + c.B * 114) \ 1000
-                                gray(y, x) = CByte(v)
-                                sum += v
+                    Dim rgb(64 * 64 * 3 - 1) As Byte
+                    Dim data = small.LockBits(New Rectangle(0, 0, 64, 64), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb)
+                    Try
+                        Dim row(data.Stride - 1) As Byte
+                        For y As Integer = 0 To 63
+                            Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, data.Stride)
+                            For x As Integer = 0 To 63
+                                ' memory order is B, G, R
+                                rgb((y * 64 + x) * 3) = row(x * 3 + 2)
+                                rgb((y * 64 + x) * 3 + 1) = row(x * 3 + 1)
+                                rgb((y * 64 + x) * 3 + 2) = row(x * 3)
                             Next
                         Next
-                        Return New PicturePrint With {.Hash = SimilarPictures.DHash(gray), .Mean = sum \ 72, .Width = w, .Height = h}
-                    End Using
+                    Finally
+                        small.UnlockBits(data)
+                    End Try
+                    Return SimilarPictures.FromPixels(rgb, w, h)
                 End Using
             End Using
         Catch

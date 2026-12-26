@@ -71,7 +71,7 @@ removed, and nothing permanent happens without asking first.
 **Duplicate Files Finder**
 - Searches the folders or whole drives you choose, with all their subfolders (the list is kept for next time).
 - **Identical files** (default): exactly the same content — files are compared by size, then the first 64 KB, then SHA-256 of the whole file. In *Options* you can also match by name, size or modified time.
-- **Similar pictures**: the same photo resized, saved with more compression, rotated or converted to another format (jpg, png, bmp, gif, tif), found by how the pictures look rather than their bytes, at three levels of closeness. A preview shows the selected picture and its resolution. Pictures are remembered, so searching the same folders again is fast.
+- **Similar pictures**: the same photo resized, saved with more compression, turned (with or without a rotation tag), made brighter or darker, or converted to another format (jpg, png, bmp, gif, tif), found by how the pictures look rather than their bytes (a perceptual hash finds candidates, then shape and colour are checked; every copy is compared with the best one), at three levels of closeness. A preview shows the selected picture and its resolution. Pictures are remembered, so searching the same folders again is fast.
 - Options: skip small files, only chosen file types (pictures, music, videos, documents, archives, programs, or your own extensions), skip folders, search subfolders or not.
 - After a search, the status line says how many files were compared and how many were skipped and why.
 - *Select all* ticks every copy except the one to keep (the oldest identical copy, or the picture with the most pixels). Ticked copies go to the Recycle Bin.

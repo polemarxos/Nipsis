@@ -71,13 +71,13 @@ Public Class DuplicateOptionsDialog
         indent(_warn)
         flow.Controls.Add(_warn)
         line(_modeSimilar)
-        For Each lv In {"Very close (only the same photo saved again)", "Close (recommended)", "Loose (also edited copies; check them)"}
+        For Each lv In {"Very close (the same photo saved again or resized)", "Close (recommended: also brighter, darker or with a date stamp)", "Loose (also black-and-white copies; check them)"}
             _level.Items.Add(Lang.Tr(lv))
         Next
         Dim levelLbl = UiTheme.MakeLabel(Lang.Tr("How alike:"))
         indent(line(levelLbl, _level))
         levelLbl.Margin = New Padding(0, 6, 6, 0)
-        _similarNote = UiTheme.MakeLabel(Lang.Tr("Each picture is looked at in small, so the same photo is found even when its size, quality or format differ. The best copy (most pixels) stays unticked. Look at them in the preview before removing. Reads jpg, png, bmp, gif and tif."), True)
+        _similarNote = UiTheme.MakeLabel(Lang.Tr("Each picture is looked at in small and compared by shape and colour, so the same photo is found even when it was resized, saved with more compression, turned, made brighter or converted. Every copy is compared with the best one (most pixels), which stays unticked. Look at them in the preview before removing. Reads jpg, png, bmp, gif and tif."), True)
         _similarNote.MaximumSize = New Size(540, 0)
         _similarNote.AutoSize = True
         indent(_similarNote)

@@ -289,7 +289,7 @@ Public Class DuplicatesPage
         opts.Extensions = types
         SetStatus(Lang.Tr("Listing files..."))
         Dim files = DuplicateCore.ListFiles(folders, opts, Sub(p, pc) SetStatus(Lang.Tr("Listing files... {0}", p)), ct, stats)
-        Dim cacheFile As String = Path.Combine(AppSettings.DataFolder(), "picture-prints.txt")
+        Dim cacheFile As String = Path.Combine(AppSettings.DataFolder(), SimilarPictures.CacheFileName)
         Dim cache = SimilarPictures.LoadCache(cacheFile)
         Dim prints(files.Count - 1) As PicturePrint
         Dim done As Integer = 0
@@ -328,7 +328,7 @@ Public Class DuplicatesPage
             If prints(i) IsNot Nothing Then items.Add((files(i), prints(i)))
         Next
         SetStatus(Lang.Tr("Comparing pictures..."))
-        Return SimilarPictures.Group(items, SimilarPictures.MaxDistance(opts.SimilarLevel))
+        Return SimilarPictures.Group(items, opts.SimilarLevel)
     End Function
 
     Private Sub RemoveTicked()
